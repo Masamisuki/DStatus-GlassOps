@@ -2,7 +2,9 @@
 
 把 [Komari GlassOps](https://github.com/Schmidttt/komari-glassops) 的毛玻璃运维界面移植到 DStatus 原生访客前台。保留原版的青蓝渐变背景、通透玻璃卡片、写实昼夜地球与宽屏信息密度，节点、图表和访问权限沿用当前 DStatus 面板。
 
-![DStatus GlassOps 暗色首页](docs/screenshots/home-dark.webp)
+![DStatus GlassOps 迷你卡：三网延迟与丢包（暗色）](docs/screenshots/three-isp-dark.webp)
+
+上图是「节点卡片尺寸 = mini + 三网」视图：每张节点卡按电信 / 联通 / 移动分行显示延迟与丢包，下方为 24 小时等高色带；浅色效果见 [three-isp-light.webp](docs/screenshots/three-isp-light.webp)，首页明暗对照见文末「界面预览」。
 
 ## 安装
 
@@ -99,6 +101,12 @@ DSTATUS_TARGET=https://demo.vps.mom npm run dev
 ```
 
 SDK 由 DStatus 宿主注入，直接打开 `dist/index.html` 无法加载面板数据。`npm run types` 可从 `dstatus` CLI 重新生成 `src/dstatus-theme.d.ts` 类型。
+
+## 界面预览
+
+| 首页 · 暗色 | 首页 · 浅色 | 迷你卡三网 · 浅色 |
+| --- | --- | --- |
+| ![首页暗色](docs/screenshots/home-dark.webp) | ![首页浅色](docs/screenshots/home-light.webp) | ![迷你卡三网浅色](docs/screenshots/three-isp-light.webp) |
 
 ## 来源与许可
 
