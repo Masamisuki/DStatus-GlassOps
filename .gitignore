@@ -1,0 +1,16 @@
+node_modules/
+dist/
+out/
+.DS_Store
+*.log
+
+# 模板开发说明与本地草稿（仓库只保留主题源码与发布物）
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+FEEDBACK.md
+earth-preview/
+submissions/
+docs/*
+!docs/screenshots/
+!docs/screenshots/**

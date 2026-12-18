@@ -1,0 +1,146 @@
+{
+  "type": "object",
+  "properties": {
+    "glassPreset": {
+      "type": "string",
+      "title": "玻璃配色",
+      "description": "GlassOps 玻璃质感配色预设：emerald（青绿，默认）、midnight（午夜蓝）、soft（柔紫）、contrast（高对比）。明暗模式各自独立呈现。",
+      "enum": [
+        "emerald",
+        "midnight",
+        "soft",
+        "contrast"
+      ],
+      "default": "emerald"
+    },
+    "accentColor": {
+      "type": "string",
+      "format": "color",
+      "title": "主题强调色",
+      "description": "覆盖玻璃预设的强调色，用于重点指标与图标点缀（十六进制 #RGB / #RRGGBB）。删除该项则跟随所选玻璃预设。",
+      "default": "#2f9e7d"
+    },
+    "glassBlur": {
+      "type": "integer",
+      "title": "玻璃模糊强度",
+      "description": "毛玻璃背景模糊半径（像素）。数值越大透色越朦胧；低性能设备可调低。范围 0–28。",
+      "minimum": 0,
+      "maximum": 28,
+      "default": 14
+    },
+    "glassBackground": {
+      "type": "boolean",
+      "title": "显示渐变背景图",
+      "description": "是否显示青蓝→紫→青绿的 GlassOps 渐变网格背景。关闭后使用纯色底，玻璃透色更克制。",
+      "default": true
+    },
+    "reducedMotion": {
+      "type": "boolean",
+      "title": "减弱过渡动画",
+      "description": "关闭毛玻璃模糊与绝大多数过渡动效，照顾低性能设备与无动画偏好。",
+      "default": false
+    },
+    "cardSize": {
+      "type": "string",
+      "title": "节点卡片尺寸",
+      "description": "参考原版 Komari GlassOps 的四档卡片样式：mini 迷你卡（更少指标、更多列）、compact 紧凑、comfortable 舒适、large 大卡（宽间距，信息更舒展）。",
+      "enum": [
+        "mini",
+        "compact",
+        "comfortable",
+        "large"
+      ],
+      "default": "compact"
+    },
+    "layoutWidth": {
+      "type": "string",
+      "title": "页面画布宽度",
+      "description": "控制桌面端内容区最大宽度：adaptive（默认，1536px，网络质量宽表自适应放宽）、focused（紧凑居中 1152px）、full（超宽屏铺满至 2560px）",
+      "enum": [
+        "adaptive",
+        "focused",
+        "full"
+      ],
+      "default": "adaptive"
+    },
+    "showIspRoutes": {
+      "type": "boolean",
+      "title": "首页显示三网回程标签",
+      "description": "在三网模式下显示电信、联通、移动的回程线路档位标签",
+      "default": true
+    },
+    "showSparklines": {
+      "type": "boolean",
+      "title": "展示 24h 网络走势与历史图表",
+      "description": "控制首页 24 小时网络趋势条及节点详情历史曲线是否默认展开",
+      "default": true
+    },
+    "overviewCardOrder": {
+      "type": "string",
+      "title": "首页总览卡片顺序",
+      "description": "用英文逗号分隔卡片标识，按「从左到右、从上到下」填入 3 列网格，越靠前越先显示；未写出的卡片按默认顺序补在末尾。标识：memory 内存用量、disk 硬盘用量、remainingValue 剩余价值、totalTraffic 累计流量、uploadSpeed 实时上行、downloadSpeed 实时下行、onlineNodes 在线节点、trafficQuota 配额流量、avgCpu 平均 CPU、expiry 到期提醒。默认：memory,remainingValue,uploadSpeed,disk,totalTraffic,downloadSpeed（即原版六格的排布）。",
+      "default": "memory,remainingValue,uploadSpeed,disk,totalTraffic,downloadSpeed"
+    },
+    "overviewShowMemory": {
+      "type": "boolean",
+      "title": "总览显示「内存用量」卡片",
+      "description": "汇总全部节点的内存已用 / 总量。",
+      "default": true
+    },
+    "overviewShowDisk": {
+      "type": "boolean",
+      "title": "总览显示「硬盘用量」卡片",
+      "description": "汇总全部节点的硬盘已用 / 总量。",
+      "default": true
+    },
+    "overviewShowRemainingValue": {
+      "type": "boolean",
+      "title": "总览显示「剩余价值」卡片",
+      "description": "点击卡片可在「剩余价值 / 已创造价值」间切换；站主未开启资产预览时自动隐藏。",
+      "default": true
+    },
+    "overviewShowTotalTraffic": {
+      "type": "boolean",
+      "title": "总览显示「累计流量」卡片",
+      "description": "在线节点开机以来累计上下行之和（对齐原版 totalTraffic）。",
+      "default": true
+    },
+    "overviewShowUploadSpeed": {
+      "type": "boolean",
+      "title": "总览显示「实时上行」卡片",
+      "description": "含 30 格实时速率走势。",
+      "default": true
+    },
+    "overviewShowDownloadSpeed": {
+      "type": "boolean",
+      "title": "总览显示「实时下行」卡片",
+      "description": "含 30 格实时速率走势。",
+      "default": true
+    },
+    "overviewShowNodes": {
+      "type": "boolean",
+      "title": "总览显示「在线节点」卡片",
+      "description": "在线 / 总数，可点击筛选仅看在线或离线节点。",
+      "default": false
+    },
+    "overviewShowTrafficQuota": {
+      "type": "boolean",
+      "title": "总览显示「配额流量」卡片",
+      "description": "各节点账期已用 / 配额汇总与超 80% 提醒；无配额信息时退回全站累计。",
+      "default": false
+    },
+    "overviewShowAvgCpu": {
+      "type": "boolean",
+      "title": "总览显示「平均 CPU」卡片",
+      "description": "在线节点 CPU 使用率均值与高负载台数。",
+      "default": false
+    },
+    "overviewShowExpiry": {
+      "type": "boolean",
+      "title": "总览显示「到期提醒」卡片",
+      "description": "临期 / 已过期计数与明细弹窗。",
+      "default": false
+    }
+  },
+  "additionalProperties": false
+}
