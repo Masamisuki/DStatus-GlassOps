@@ -12,9 +12,13 @@
 
 ## 安装
 
-1. 下载 [glassops-dstatus-2.9.0.zip](downloads/glassops-dstatus-2.9.0.zip)。
+1. 下载 [glassops-dstatus-2.10.0.zip](downloads/glassops-dstatus-2.10.0.zip)。
 2. 在支持主题 SDK 的 DStatus 主控（Web 2.26.12.009 或以上）后台「插件」中选择「上传自制主题」，上传 ZIP。
 3. 点击「预览」检查首页、节点详情、网络质量和服务状态，再按需「启用」。浏览器访问 `?ds_theme=off` 可以查看官方前台。
+
+## v2.10.0 更新
+
+- 修复 640–1023px 竖屏设备（如 iPad 竖屏、手机 Safari 桌面模式）地球偏小的问题：地球舞台高度由固定 320px 改为 `min(60vw, 520px, max(320px, 100svh - 8rem))`，768px 宽下地球直径由约 294px 增至约 424px，并随视口高度收敛，横屏手机（844×390）保持原 320px 不受影响。
 
 ## v2.9.0 更新
 
