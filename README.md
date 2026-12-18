@@ -1,6 +1,10 @@
 # DStatus GlassOps
 
-把 [Komari GlassOps](https://github.com/Schmidttt/komari-glassops) 的毛玻璃运维界面移植到 DStatus 原生访客前台。保留原版的青蓝渐变背景、通透玻璃卡片、写实昼夜地球与宽屏信息密度，节点、图表和访问权限沿用当前 DStatus 面板。
+本主题基于 **Schmidt（[@Schmidttt](https://github.com/Schmidttt)）** 的 [Komari GlassOps](https://github.com/Schmidttt/komari-glassops) 移植，将原版的毛玻璃运维界面带入 DStatus 原生访客前台，保留青蓝渐变背景、通透玻璃卡片、写实昼夜地球与宽屏信息密度，节点、图表和访问权限沿用当前 DStatus 面板。
+
+> 原主题仓库：[github.com/Schmidttt/komari-glassops](https://github.com/Schmidttt/komari-glassops)  
+> 原作者：Schmidt（[GitHub @Schmidttt](https://github.com/Schmidttt)）  
+> 许可：[MIT](LICENSE)，版权署名为 Tony Liu（[tony-liu.com](https://tony-liu.com)）；感谢原作者的视觉设计与实现。
 
 ![DStatus GlassOps 迷你卡：三网延迟与丢包（暗色）](docs/screenshots/three-isp-dark.webp)
 
@@ -120,6 +124,6 @@ SDK 由 DStatus 宿主注入，直接打开 `dist/index.html` 无法加载面板
 
 ## 来源与许可
 
-- 视觉与交互源自 [Schmidttt/komari-glassops](https://github.com/Schmidttt/komari-glassops)，MIT 许可，见 [LICENSE](LICENSE)（版权 Tony Liu）。
+- 视觉与交互源自原作者 **Schmidt（[@Schmidttt](https://github.com/Schmidttt)）** 的 [komari-glassops](https://github.com/Schmidttt/komari-glassops)，采用 MIT 许可，完整许可文本见 [LICENSE](LICENSE)（Copyright (c) 2025 Tony Liu (tonyliuzj, tony-liu.com)）。
+- 本仓库是在原主题视觉与交互基础上针对 DStatus SDK 的独立移植与适配，不是原主题的官方 DStatus 版本，也不包含 Komari 管理后台、登录协议或 RPC 接口；原主题的版权与署名归原作者所有。
 - 主题基于 DStatus 官方 `dstatus` React 模板开发，SDK 类型定义见 `src/dstatus-theme.d.ts`；DStatus 公开数据说明见[官方文档](https://docs.vps.mom/public-api)。
-- 本仓库是面向 DStatus 的独立移植，不包含 Komari 管理后台、登录协议或 RPC 接口。
