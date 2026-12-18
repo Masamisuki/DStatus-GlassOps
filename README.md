@@ -12,9 +12,14 @@
 
 ## 安装
 
-1. 下载 [glassops-dstatus-2.8.0.zip](downloads/glassops-dstatus-2.8.0.zip)。
+1. 下载 [glassops-dstatus-2.9.0.zip](downloads/glassops-dstatus-2.9.0.zip)。
 2. 在支持主题 SDK 的 DStatus 主控（Web 2.26.12.009 或以上）后台「插件」中选择「上传自制主题」，上传 ZIP。
 3. 点击「预览」检查首页、节点详情、网络质量和服务状态，再按需「启用」。浏览器访问 `?ds_theme=off` 可以查看官方前台。
+
+## v2.9.0 更新
+
+- 手机竖屏（<640px）的 3D 地球舞台高度由固定 260px 改为 `min(86vw, 340px)`，地球直径从约 239px 放大到约 305px（390px 视口），首屏更饱满；横屏、平板与桌面的 `sm:h-[320px]` 及 `lg:` 尺寸均不变。
+- 首页 2D 地图视图与桌面层叠布局不受影响。
 
 ## v2.8.0 更新
 

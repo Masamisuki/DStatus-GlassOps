@@ -817,7 +817,7 @@ export function HomeDashboard({
     <div
       className={`relative z-5 min-w-0 ${
         mapView === "3d"
-          ? `ds-globe-stage h-[260px] w-full sm:h-[320px] ${
+          ? `ds-globe-stage h-[min(86vw,340px)] w-full sm:h-[320px] ${
               sideLayout
                 ? "lg:ds-globe-bleed lg:absolute lg:left-1/2 lg:top-0 lg:h-auto lg:aspect-square lg:w-[min(36vw,calc(100svh_-_9rem),40rem)] lg:max-w-full lg:-translate-x-1/2"
                 : "lg:mx-auto lg:aspect-square lg:h-[min(36vw,calc(100svh_-_9rem),40rem)] lg:w-[min(36vw,calc(100svh_-_9rem),40rem)]"
