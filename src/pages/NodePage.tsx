@@ -46,7 +46,22 @@ const TRAFFIC_GRANS: Array<{ id: TrafficGranularity; label: string }> = [
 ];
 const NQ_RANGES: NetworkQualityRange[] = ["1h", "6h", "24h", "7d", "30d"];
 /** 非语义多曲线调色板（避免与健康/告警绿黄红冲突） */
-const CHART_SERIES_COLORS = ["#3b82f6", "#8b5cf6", "#06b6d4", "#ec4899", "#6366f1", "#14b8a6"];
+const CHART_SERIES_COLORS = [
+  "#3b82f6",
+  "#8b5cf6",
+  "#06b6d4",
+  "#ec4899",
+  "#6366f1",
+  "#14b8a6",
+  "#f59e0b",
+  "#10b981",
+  "#ef4444",
+  "#0ea5e9",
+  "#f97316",
+  "#84cc16"
+];
+/** 延迟走势默认自动展示的线路数（用户可手动勾选更多或全选） */
+const MAX_CHART_LINES = 6;
 
 function hasFiniteNumber(arr: (number | null)[] | null | undefined): arr is (number | null)[] {
   return Array.isArray(arr) && arr.some((x) => typeof x === "number" && Number.isFinite(x));
@@ -916,9 +931,12 @@ function NodeNetworkTab({
 
   const [range, setRange] = useState<NetworkQualityRange>("24h");
   const [targetId, setTargetId] = useState<string>(initialTarget || "");
-  const [worstOnly, setWorstOnly] = useState(false);
+  const [problemFirst, setProblemFirst] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showAllAnomalies, setShowAllAnomalies] = useState(false);
+  /** null 表示自动选择当前顺序前 6 条；数组表示用户显式挑选的顺序 */
+  const [selectedLineIds, setSelectedLineIds] = useState<string[] | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   useEffect(() => {
     if (initialTarget) setTargetId(initialTarget);
@@ -931,15 +949,9 @@ function NodeNetworkTab({
       handle.networkQuality.history({
         range,
         granularity: granPref,
-        ...(compareIds.length >= 1
-          ? { targets: compareIds }
-          : targetId
-            ? { targetId }
-            : worstOnly
-              ? { worst: true }
-              : {})
+        ...(compareIds.length >= 1 ? { targets: compareIds } : targetId ? { targetId } : {})
       }),
-    [handle, range, granPref, targetId, worstOnly, compareIds]
+    [handle, range, granPref, targetId, compareIds]
   );
 
   // 对比模式下同步读取完整线路列表（与 historyStore 共用同一底层 archive source，零额外请求）
@@ -956,10 +968,29 @@ function NodeNetworkTab({
 
   const targets = targetsRes.data ?? [];
   const data = histRes.data;
+  const allLineTargets = data?.targets ?? [];
+  // 全部线路模式下保持完整线路集（12 条也全部可选），按问题排序仅在客户端重排，不裁掉线路
+  const orderedLineTargets = useMemo(() => {
+    const list = [...allLineTargets];
+    if (problemFirst) {
+      const score = (x: (typeof list)[number]) => {
+        if (x.state === "unresponsive") return 1e9;
+        return (
+          (x.summary.lossPct ?? 0) * 1e5 +
+          (x.summary.latencyMs ?? 0) * 100 +
+          (x.summary.percentiles?.p95 ?? 0)
+        );
+      };
+      list.sort((a, b) => score(b) - score(a));
+    }
+    return list;
+  }, [allLineTargets, problemFirst]);
   const cardTargets =
     compareIds.length >= 1
       ? (catalogHistRes?.data?.targets ?? data?.targets ?? [])
-      : (data?.targets ?? []);
+      : targetId
+        ? allLineTargets
+        : orderedLineTargets;
 
   const targetNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -979,7 +1010,8 @@ function NodeNetworkTab({
 
   const toggleCompare = (id: string) => {
     setTargetId("");
-    setWorstOnly(false);
+    setProblemFirst(false);
+    setPickerOpen(false);
     setCompareIds((prev) =>
       prev.includes(id)
         ? prev.filter((x) => x !== id)
@@ -988,6 +1020,35 @@ function NodeNetworkTab({
           : prev
     );
   };
+
+  // 稳定配色：按完整线路目录顺序分配，增删同屏线路时颜色不跳变
+  const colorCatalog =
+    compareIds.length >= 1 ? (catalogHistRes?.data?.targets ?? allLineTargets) : allLineTargets;
+  const colorById = new Map<string, string>();
+  colorCatalog.forEach((item, idx) =>
+    colorById.set(item.target.id, CHART_SERIES_COLORS[idx % CHART_SERIES_COLORS.length])
+  );
+  const colorOf = (id: string, fallbackIdx = 0) =>
+    colorById.get(id) ?? CHART_SERIES_COLORS[fallbackIdx % CHART_SERIES_COLORS.length];
+
+  const allLineIdSet = new Set(allLineTargets.map((item) => item.target.id));
+  const autoSelectedIds = orderedLineTargets
+    .slice(0, MAX_CHART_LINES)
+    .map((item) => item.target.id);
+  const selectedEffectiveIds =
+    selectedLineIds === null
+      ? autoSelectedIds
+      : selectedLineIds.filter((id) => allLineIdSet.has(id));
+  const lineTargetById = new Map(allLineTargets.map((item) => [item.target.id, item]));
+  const toggleLineSelection = (id: string) => {
+    const current = selectedEffectiveIds;
+    setSelectedLineIds(
+      current.includes(id) ? current.filter((x) => x !== id) : [...current, id]
+    );
+  };
+  const selectAllLines = () =>
+    setSelectedLineIds(orderedLineTargets.map((item) => item.target.id));
+  const clearAllLines = () => setSelectedLineIds([]);
 
   const labels = (data?.t ?? []).map((ms) =>
     fm.dateTime(Math.floor(ms / 1000), range === "1h" || range === "6h" ? "time" : "datetime").text
@@ -1026,12 +1087,32 @@ function NodeNetworkTab({
       }
       return out;
     }
-    return data.targets.slice(0, 6).map((t, idx) => ({
-      id: t.target.id,
-      label: t.target.name,
-      values: t.latencyMs,
-      color: CHART_SERIES_COLORS[idx % CHART_SERIES_COLORS.length]
-    }));
+    if (compareIds.length >= 1) {
+      const out: ChartSeries[] = [];
+      compareIds.forEach((id, idx) => {
+        const t = data.targets.find((item) => item.target.id === id);
+        if (!t) return;
+        out.push({
+          id,
+          label: t.target.name,
+          values: t.latencyMs,
+          color: colorOf(id, idx)
+        });
+      });
+      return out;
+    }
+    const out: ChartSeries[] = [];
+    selectedEffectiveIds.forEach((id, idx) => {
+      const t = lineTargetById.get(id);
+      if (!t) return;
+      out.push({
+        id,
+        label: t.target.name,
+        values: t.latencyMs,
+        color: colorOf(id, idx)
+      });
+    });
+    return out;
   })();
 
   const isEmptyTargets =
@@ -1078,13 +1159,15 @@ function NodeNetworkTab({
             </div>
 
             <select
-              aria-label="选择线路"
+              aria-label="单线路视图"
               value={targetId}
               disabled={targets.length === 0}
               onChange={(e) => {
                 setCompareIds([]);
-                setWorstOnly(false);
+                setProblemFirst(false);
                 setShowAllAnomalies(false);
+                setSelectedLineIds(null);
+                setPickerOpen(false);
                 setTargetId(e.target.value);
               }}
               className="h-7 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 text-xs text-zinc-700 dark:text-zinc-300 disabled:opacity-45"
@@ -1100,19 +1183,19 @@ function NodeNetworkTab({
 
             <button
               type="button"
-              disabled={targets.length === 0}
+              disabled={targets.length === 0 || Boolean(targetId) || compareIds.length > 0}
+              title={compareIds.length > 0 ? "对比模式下按所选线路顺序展示" : undefined}
               onClick={() => {
-                setTargetId("");
-                setCompareIds([]);
-                setWorstOnly((x) => !x);
+                setProblemFirst((x) => !x);
+                setSelectedLineIds(null);
               }}
               className={`h-7 rounded-lg border px-2.5 text-xs font-medium cursor-pointer disabled:opacity-45 disabled:cursor-default ${
-                worstOnly
+                problemFirst
                   ? "border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950"
                   : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100"
               }`}
             >
-              {targets.length > 10 ? "最差 10 条" : "按问题排序"}
+              {problemFirst ? "恢复默认顺序" : "按问题排序"}
             </button>
           </div>
 
@@ -1248,43 +1331,234 @@ function NodeNetworkTab({
             }
           >
             <section className="ds-surface min-w-0 rounded-xl border p-4">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span>
-                    {isSingleTargetMode
-                      ? `延迟区间走势（${data!.targets[0].target.name}）`
-                      : compareIds.length >= 1
-                        ? `延迟走势（已选对比 ${compareIds.length}/3 条）`
-                        : `延迟走势（共 ${data?.targets.length ?? targets.length} 条）`}
-                  </span>
-                  {data && !targetId && compareIds.length === 0 && data.targets.length > 6 && (
-                    <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                      展示前 6 条（共 {data.targets.length} 条），勾选下方线路可指定对比
-                    </span>
-                  )}
-                </div>
-                {compareIds.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setCompareIds([])}
-                    className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
-                  >
-                    清除对比 ({compareIds.length}/3)
-                  </button>
-                )}
-              </div>
-              <InteractiveChart
-                key={targetId ? `single:${targetId}` : compareIds.length ? `cmp:${compareIds.join(",")}` : "all"}
-                labels={labels}
-                connectNulls={connectNulls}
-                series={chartSeries}
-                min={0}
-                height={196}
-                loading={histRes.phase === "loading"}
-                error={histRes.error ? fm.error(histRes.error).text : null}
-                onRetry={() => histRes.refresh()}
-                formatValue={(val) => fm.latency(val).text}
-              />
+              {(() => {
+                const totalLines = data?.targets.length ?? targets.length;
+                const isAllLinesMode = !targetId && compareIds.length === 0;
+                return (
+                  <>
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span>
+                          {isSingleTargetMode
+                            ? `延迟区间走势（${data!.targets[0].target.name}）`
+                            : compareIds.length >= 1
+                              ? `延迟走势（对比 ${compareIds.length}/3 条）`
+                              : data
+                                ? `延迟走势（显示 ${selectedEffectiveIds.length} / ${totalLines} 条）`
+                                : `延迟走势（共 ${targets.length} 条）`}
+                        </span>
+                        {isAllLinesMode && data && (
+                          <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                            默认显示前 {MAX_CHART_LINES} 条，可自选全部线路
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {compareIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCompareIds([]);
+                              setSelectedLineIds(null);
+                            }}
+                            className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+                          >
+                            清除对比 ({compareIds.length}/3)
+                          </button>
+                        )}
+                        {isAllLinesMode && data && (
+                          <button
+                            type="button"
+                            aria-expanded={pickerOpen}
+                            onClick={() => setPickerOpen((x) => !x)}
+                            className="inline-flex h-6 items-center gap-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 text-[11px] font-medium text-zinc-600 dark:text-zinc-300 transition-colors hover:border-zinc-300 dark:hover:border-zinc-700 cursor-pointer"
+                          >
+                            <span>{pickerOpen ? "收起线路" : "选择线路"}</span>
+                            <span className="font-mono tabular-nums text-zinc-400 dark:text-zinc-500">
+                              {selectedEffectiveIds.length}/{totalLines}
+                            </span>
+                            <span aria-hidden="true" className="text-zinc-400">
+                              {pickerOpen ? "▴" : "▾"}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isAllLinesMode && data && (
+                      <>
+                        {/* 全线路选择面板：12 条也可直接选，满 6 条替换最早一条 */}
+                        {pickerOpen && (
+                          <div className="mb-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-950/40 p-2">
+                            <div className="grid max-h-[340px] grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
+                              {orderedLineTargets.map((item) => {
+                                const id = item.target.id;
+                                const active = selectedEffectiveIds.includes(id);
+                                const sub = [item.target.isp, item.target.group]
+                                  .filter(Boolean)
+                                  .join(" · ");
+                                const lossPct = item.summary.lossPct ?? 0;
+                                return (
+                                  <button
+                                    key={id}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() => toggleLineSelection(id)}
+                                    className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-[11px] transition-colors cursor-pointer ${
+                                      active
+                                        ? "border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                                        : "border-transparent hover:bg-white/70 dark:hover:bg-zinc-900/60"
+                                    }`}
+                                  >
+                                    <span
+                                      className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] border text-[9px] leading-none ${
+                                        active
+                                          ? "border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950"
+                                          : "border-zinc-300 dark:border-zinc-700"
+                                      }`}
+                                    >
+                                      {active ? "✓" : ""}
+                                    </span>
+                                    <span
+                                      className="h-2 w-2 shrink-0 rounded-full"
+                                      style={{ backgroundColor: colorOf(id) }}
+                                      aria-hidden="true"
+                                    />
+                                    <span className="min-w-0 flex-1">
+                                      <span className="block truncate font-medium text-zinc-800 dark:text-zinc-200">
+                                        {item.target.name}
+                                      </span>
+                                      {sub && (
+                                        <span className="block truncate text-[10px] text-zinc-400 dark:text-zinc-500">
+                                          {sub}
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span className="shrink-0 text-right font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                                      <span
+                                        className={`block ${
+                                          item.state === "unresponsive"
+                                            ? "text-rose-600 dark:text-rose-400"
+                                            : ""
+                                        }`}
+                                      >
+                                        {item.state === "unresponsive"
+                                          ? "无响应"
+                                          : fm.latency(item.summary.latencyMs).text}
+                                      </span>
+                                      {lossPct > 0 && (
+                                        <span
+                                          className={`block text-[10px] ${
+                                            lossPct >= 3
+                                              ? "text-rose-600 dark:text-rose-400"
+                                              : "text-amber-600 dark:text-amber-400"
+                                          }`}
+                                        >
+                                          丢 {fm.loss(lossPct).text}
+                                        </span>
+                                      )}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]">
+                              <div className="flex items-center gap-3">
+                                <button
+                                  type="button"
+                                  onClick={selectAllLines}
+                                  disabled={selectedEffectiveIds.length === totalLines}
+                                  className="font-medium text-zinc-600 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-50 disabled:opacity-40 disabled:cursor-default cursor-pointer"
+                                >
+                                  全选 ({totalLines})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={clearAllLines}
+                                  disabled={selectedEffectiveIds.length === 0}
+                                  className="font-medium text-zinc-600 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-50 disabled:opacity-40 disabled:cursor-default cursor-pointer"
+                                >
+                                  取消全选
+                                </button>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedLineIds(null)}
+                                className="text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
+                              >
+                                恢复默认前 {MAX_CHART_LINES} 条
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* 已选线路图例：点击可移出图表，替代图表内置图例 */}
+                        <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                          {selectedEffectiveIds.length === 0 ? (
+                            <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                              未选择任何线路，展开「选择线路」添加要显示的曲线
+                            </span>
+                          ) : (
+                            selectedEffectiveIds.map((id) => {
+                              const item = lineTargetById.get(id);
+                              if (!item) return null;
+                              return (
+                                <button
+                                  key={id}
+                                  type="button"
+                                  onClick={() => toggleLineSelection(id)}
+                                  title={`点击从图表移除「${item.target.name}」`}
+                                  className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/70 px-2 py-0.5 font-medium text-zinc-700 dark:text-zinc-300 transition-colors hover:border-zinc-300 dark:hover:border-zinc-700 cursor-pointer"
+                                >
+                                  <span
+                                    className="h-2 w-2 shrink-0 rounded-full"
+                                    style={{ backgroundColor: colorOf(id) }}
+                                    aria-hidden="true"
+                                  />
+                                  <span className="max-w-[9rem] truncate">
+                                    {item.target.name}
+                                  </span>
+                                  <span
+                                    aria-hidden="true"
+                                    className="text-zinc-400 dark:text-zinc-500"
+                                  >
+                                    ×
+                                  </span>
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      </>
+                    )}
+
+                    <InteractiveChart
+                      key={
+                        targetId
+                          ? `single:${targetId}`
+                          : compareIds.length
+                            ? `cmp:${compareIds.join(",")}`
+                            : `all:${selectedEffectiveIds.join(",")}`
+                      }
+                      labels={labels}
+                      connectNulls={connectNulls}
+                      series={chartSeries}
+                      min={0}
+                      height={196}
+                      hideLegend={isAllLinesMode}
+                      emptyText={
+                        isAllLinesMode && selectedEffectiveIds.length === 0
+                          ? "未选择线路，点击上方「选择线路」添加要显示的曲线"
+                          : undefined
+                      }
+                      loading={histRes.phase === "loading"}
+                      error={histRes.error ? fm.error(histRes.error).text : null}
+                      onRetry={() => histRes.refresh()}
+                      formatValue={(val) => fm.latency(val).text}
+                    />
+                  </>
+                );
+              })()}
             </section>
 
             {/* 归档异常摘要（支持展开全部） */}
@@ -1355,6 +1629,13 @@ function NodeNetworkTab({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        {!isSingleTargetMode && (
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: colorOf(item.target.id) }}
+                            aria-hidden="true"
+                          />
+                        )}
                         <span className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                           {item.target.name}
                         </span>

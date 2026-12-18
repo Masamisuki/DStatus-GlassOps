@@ -23,6 +23,8 @@ interface InteractiveChartProps {
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
+  /** 隐藏组件自带的图例栏（由调用方渲染自定义线路选择/图例时使用） */
+  hideLegend?: boolean;
 }
 
 const PAD_L = 52;
@@ -46,7 +48,8 @@ export function InteractiveChart({
   emptyText = "当前区间暂无可用采样数据",
   loading = false,
   error = null,
-  onRetry
+  onRetry,
+  hideLegend = false
 }: InteractiveChartProps) {
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -177,7 +180,7 @@ export function InteractiveChart({
   return (
     <div ref={hostRef} className="w-full">
       {/* 静态图例切换栏（悬停永不改变按钮内容或宽度，杜绝折行顶歪） */}
-      {series.length > 0 && (
+      {!hideLegend && series.length > 0 && (
         <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
           {series.map((s) => {
             const active = !hidden[s.id];
