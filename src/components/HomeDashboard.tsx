@@ -490,7 +490,7 @@ export function HomeDashboard({
             ? `配额流量 (${pt.nodeCount} 台${pt.unreadableCount > 0 ? ` · ${pt.unreadableCount} 台不可读` : ""})`
             : quotaAllUnreadable
               ? "配额流量"
-              : "累计流量 · 在线开机"}
+              : "累计流量"}
         </span>
         {pt.highUsageCount > 0 && (
           <button
@@ -880,7 +880,7 @@ export function HomeDashboard({
       : ov.traffic.in + ov.traffic.out;
   const totalTrafficTile = (
     <div className="min-w-0" title="仅在线节点、开机以来累计流量">
-      <div className={TILE_LABEL}>累计流量 · 在线开机</div>
+      <div className={TILE_LABEL}>累计流量</div>
       <div className="mt-0.5">
         <HeroNumber size="compact" value={fm.bytes(totalTrafficValue)} />
       </div>

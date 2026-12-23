@@ -12,9 +12,13 @@
 
 ## 安装
 
-1. 下载 [glassops-dstatus-2.11.2.zip](downloads/glassops-dstatus-2.11.2.zip)。
+1. 下载 [glassops-dstatus-2.11.3.zip](downloads/glassops-dstatus-2.11.3.zip)。
 2. 在支持主题 SDK 的 DStatus 主控（Web 2.26.12.009 或以上）后台「插件」中选择「上传自制主题」，上传 ZIP。
 3. 点击「预览」检查首页、节点详情、网络质量和服务状态，再按需「启用」。浏览器访问 `?ds_theme=off` 可以查看官方前台。
+
+## v2.11.3 更新
+
+- 累计流量标题去掉「在线开机 / 开机」口径标注，总览与节点卡片统一显示「累计流量」（口径说明保留在悬浮提示）。
 
 ## v2.11.2 更新
 

@@ -540,7 +540,7 @@ const healthTitle = node.online ? "在线" : "离线";
             title="开机以来累计流量（按该节点流量进位 unitBase 显示）"
           >
             <div className="mb-1 flex items-center gap-1 text-[9px] font-semibold text-zinc-500 dark:text-zinc-400">
-              <span className="truncate">累计流量 · 开机</span>
+              <span className="truncate">累计流量</span>
             </div>
             <div className="space-y-0.5 text-[9px] tabular-nums text-zinc-600 dark:text-zinc-300">
               <div className="truncate">
