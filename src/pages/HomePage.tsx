@@ -129,15 +129,19 @@ function routeTierClass(tier: IspRouteTier): string {
 
 /**
  * 续费价格 pill 文字（如 ¥59/年）：
- * SDK 不暴露账单原币金额/周期，优先用公开购买报价（原币种+周期）；
+ * 站长手动价格（priceOverrides 设置，节点名=显示文本）优先，原文显示；
+ * SDK 不暴露账单原币金额/周期，其次用公开购买报价（原币种+周期）；
  * 没有报价时用资产剩余价值的每秒速率折算年价（CNY，速率=账单金额/周期秒数，年化即续费价的人民币折算）；
  * 两者都拿不到回退到期天数。
  */
 function RenewalPriceText({ node }: { node: NodeView }) {
+  const settings = useThemeSettings();
   const ds = getSdk();
   const fm = ds.format;
   const handle = useMemo(() => ds.node(node.sid), [ds, node.sid]);
   const valueRes = useResource(handle.value);
+  const manual = settings.priceOverrides[node.name];
+  if (manual) return <>{manual}</>;
   const offer = node.purchase;
   if (offer && offer.price !== null && offer.currency) {
     const cycle = fm.billingCycle(offer.cycle, offer.periodDays).text;

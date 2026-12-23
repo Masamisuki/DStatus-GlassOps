@@ -158,6 +158,12 @@
       "title": "总览显示「到期提醒」卡片",
       "description": "临期 / 已过期计数与明细弹窗。",
       "default": false
+    },
+    "priceOverrides": {
+      "type": "string",
+      "title": "手动价格（节点名=显示文本）",
+      "description": "覆盖卡片/列表价格 pill 的显示，币种与周期全按填写原文，如 $0.79/月、¥59/年。每条格式「节点名=显示文本」，多条用英文分号 ; 或换行分隔。例：Cloudnium-LAX=$0.79/月;WAWO-HK Simple=¥59/年。没填的节点走自动价格（公开报价→人民币折算→剩余天数）。",
+      "default": ""
     }
   },
   "additionalProperties": false

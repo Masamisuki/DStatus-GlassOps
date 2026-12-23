@@ -144,6 +144,8 @@ interface ThemeUserSettings {
   overviewShowTrafficQuota: boolean;
   overviewShowAvgCpu: boolean;
   overviewShowExpiry: boolean;
+  /** 手动价格覆盖：节点名 -> 显示原文（如 $0.79/月），来自 priceOverrides 设置解析 */
+  priceOverrides: Record<string, string>;
 }
 
 /** 各玻璃预设对应的强调色，供 accentColor 缺省时回退 */
@@ -158,6 +160,20 @@ export const GLASS_ACCENT: Record<GlassPreset, string> = {
 export function useConfig() {
   const cfg = useResource(getSdk().configuration);
   return cfg.data ?? getSdk().config;
+}
+
+/** 解析手动价格设置：每条「节点名=显示文本」，分号（中英文）或换行分隔；显示文本原样保留 */
+function parsePriceOverrides(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (typeof raw !== "string") return out;
+  for (const part of raw.split(/[;；\n\r]+/)) {
+    const eq = part.indexOf("=");
+    if (eq <= 0) continue;
+    const name = part.slice(0, eq).trim();
+    const text = part.slice(eq + 1).trim();
+    if (name && text) out[name] = text;
+  }
+  return out;
 }
 
 /** 从 configuration.themeSettings 读取主题自定义配置（带类型安全默认值） */
@@ -211,7 +227,8 @@ export function useThemeSettings(): ThemeUserSettings {
       overviewShowNodes: raw.overviewShowNodes === true,
       overviewShowTrafficQuota: raw.overviewShowTrafficQuota === true,
       overviewShowAvgCpu: raw.overviewShowAvgCpu === true,
-      overviewShowExpiry: raw.overviewShowExpiry === true
+      overviewShowExpiry: raw.overviewShowExpiry === true,
+      priceOverrides: parsePriceOverrides(raw.priceOverrides)
     };
   }, [
     raw.glassPreset,
@@ -236,7 +253,8 @@ export function useThemeSettings(): ThemeUserSettings {
     raw.overviewShowNodes,
     raw.overviewShowTrafficQuota,
     raw.overviewShowAvgCpu,
-    raw.overviewShowExpiry
+    raw.overviewShowExpiry,
+    raw.priceOverrides
   ]);
 }
 
