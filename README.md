@@ -12,9 +12,13 @@
 
 ## 安装
 
-1. 下载 [glassops-dstatus-2.11.1.zip](downloads/glassops-dstatus-2.11.1.zip)。
+1. 下载 [glassops-dstatus-2.11.2.zip](downloads/glassops-dstatus-2.11.2.zip)。
 2. 在支持主题 SDK 的 DStatus 主控（Web 2.26.12.009 或以上）后台「插件」中选择「上传自制主题」，上传 ZIP。
 3. 点击「预览」检查首页、节点详情、网络质量和服务状态，再按需「启用」。浏览器访问 `?ds_theme=off` 可以查看官方前台。
+
+## v2.11.2 更新
+
+- 延迟 / 丢包信号色换成 Komari 主题亮色五档（鲜绿 → 亮绿 → 黄绿 → 黄 → 玫红），格子与数值同色，亮 / 暗两套。
 
 ## v2.11.1 更新
 
