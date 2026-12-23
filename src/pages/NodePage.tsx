@@ -31,6 +31,7 @@ import {
 import { InteractiveChart, type ChartSeries } from "../components/InteractiveChart";
 import { IspTrendBars } from "../components/IspTrendBars";
 import { NodeSwitcher } from "../components/NodeSwitcher";
+import { ProviderIcon } from "../components/ProviderIcon";
 
 const HISTORY_RANGES: HistoryRange[] = ["10min", "1h", "24h", "7d", "30d", "60d"];
 const DISK_RANGES: Array<{ id: DiskHistoryRange; label: string }> = [
@@ -2462,6 +2463,7 @@ export function NodePage({ sid }: { sid: string }) {
               <h1 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
                 {previewNode.name}
               </h1>
+              <ProviderIcon name={previewNode.name} size={18} />
               <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${previewTone.badge}`}>
                 <span className={`h-1.5 w-1.5 rounded-full ${previewTone.dot}`} />
                 {fm.state("health", previewNode.health.level).text}
@@ -2590,6 +2592,7 @@ export function NodePage({ sid }: { sid: string }) {
               <h1 className="text-xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
                 {v.name}
               </h1>
+              <ProviderIcon name={v.name} size={18} />
               {v.protocol && (
                 <span className="rounded border border-zinc-200 dark:border-zinc-700 px-1.5 py-0.5 text-[11px] font-mono text-zinc-500">
                   {fm.protocol(v.protocol).text}

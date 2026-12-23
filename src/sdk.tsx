@@ -177,9 +177,9 @@ export function useThemeSettings(): ThemeUserSettings {
       glassBackground: raw.glassBackground !== false,
       reducedMotion: raw.reducedMotion === true,
       cardSize:
-        raw.cardSize === "mini" || raw.cardSize === "comfortable" || raw.cardSize === "large"
+        raw.cardSize === "compact" || raw.cardSize === "comfortable" || raw.cardSize === "large"
           ? raw.cardSize
-          : "compact",
+          : "mini",
       layoutWidth:
         raw.layoutWidth === "focused" || raw.layoutWidth === "full"
           ? raw.layoutWidth

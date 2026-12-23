@@ -25,6 +25,7 @@ import {
 } from "../sdk";
 import { HomeDashboard } from "../components/HomeDashboard";
 import { IspTrendBars } from "../components/IspTrendBars";
+import { ProviderIcon } from "../components/ProviderIcon";
 
 const EXPIRY_OPTIONS: Array<{ id: ExpiryFilter; label: string }> = [
   { id: "all", label: "全部到期" },
@@ -247,6 +248,7 @@ const NodeCard = memo(function NodeCard({
             ) : (
               <span className="truncate text-sm font-semibold text-zinc-950 dark:text-zinc-50">{node.name}</span>
             )}
+            <ProviderIcon name={node.name} size={16} />
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <OsIcon os={node.os} size="sm" />
@@ -582,6 +584,7 @@ const NodeCard = memo(function NodeCard({
                 {node.name}
               </span>
             )}
+            <ProviderIcon name={node.name} size={16} />
             {node.protocol && (
               <span className="shrink-0 text-[10px] font-mono text-zinc-400 dark:text-zinc-500">
                 {fm.protocol(node.protocol).text}
@@ -1590,6 +1593,7 @@ export function HomePage() {
                                 {node.name}
                               </span>
                             )}
+                            <ProviderIcon name={node.name} size={14} />
                             {node.protocol && (
                               <span className="rounded border border-zinc-200 dark:border-zinc-700 px-1 text-[9px] font-mono text-zinc-500">
                                 {fm.protocol(node.protocol).text}
