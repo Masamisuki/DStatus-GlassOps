@@ -12,9 +12,21 @@
 
 ## 安装
 
-1. 下载 [glassops-dstatus-2.10.0.zip](downloads/glassops-dstatus-2.10.0.zip)。
+1. 下载 [glassops-dstatus-2.11.0.zip](downloads/glassops-dstatus-2.11.0.zip)。
 2. 在支持主题 SDK 的 DStatus 主控（Web 2.26.12.009 或以上）后台「插件」中选择「上传自制主题」，上传 ZIP。
 3. 点击「预览」检查首页、节点详情、网络质量和服务状态，再按需「启用」。浏览器访问 `?ds_theme=off` 可以查看官方前台。
+
+## v2.11.0 更新
+
+- 节点卡片名字旁新增 VPS 厂商图标（WAWO / NewNB / NexRoute / PPFlight / Cloudnium 按节点名自动匹配），覆盖首页卡片、列表视图与详情页标题；节点卡片尺寸默认改为 `mini`。
+- 新增自定义背景图设置（`backgroundEnabled` / `backgroundLight` / `backgroundDark`）：默认关闭，亮 / 暗图地址预填随机壁纸 `https://t.alcy.cc/ycy`，站长开启后生效；开启后访客浏览器会直接向第三方图床请求图片（泄露访客 IP 与来源站点），请确认可接受再开启。背景地址仅接受 `https://` 或 `data:image/`，非法地址回退渐变背景。
+- 地球国旗标记按节点 IP 实际坐标定位（同城多台合并为一个国旗并带数量角标），拿不到坐标时回退国家中心；地球顶部与左侧总览卡第一行顶部对齐；竖屏总览卡上移盖住地球底部，与横屏层叠感一致。
+- 卡片名字前圆点改为在线状态（在线绿 / 离线灰），不再按健康等级变色。
+- 卡片续费小卡改为「剩余价值 / 剩余天数 / ¥金额」；价格 pill 显示续费价格（公开报价原币优先，其次人民币年化折算并标 `≈`），新增 `priceOverrides` 手动价格设置（`节点名=显示文本`，分号分隔，按填写原文显示年 / 月付与币种；内容会公开下发给所有访客，勿填敏感信息）；手动价格不再被到期字段门控。
+- 顶栏改为完全透明，背景直接透出。
+- 延迟 / 丢包数值与格子颜色全站统一五档 signal 色阶（延迟 ≤60/100/160/200/>200ms，丢包 ≤1/3/6/9/>9%），首页、网络质量页、详情页与弹窗同数值同颜色；延迟 / 丢包格子大小一致。
+- 总览「当前剩余价值」数字与其它总览卡同字号规格。
+- 代码审查修复：地球 WebGL 上下文丢失真回退 Canvas 2D、纹理失败重试、RAF 限帧约 30fps、减弱动效停转、切换 2D/3D 释放 WebGL 上下文、地图数据加载失败可重试、国旗加载失败回退地区代码；到期提醒文案一致；配额未读不再误标不限；总览卡不再整块消失；累计流量 / 配额 / 今日流量 / 内存硬盘口径标注与同口径统计；首页数据拉取失败有提示与重试；SVG 图标注入净化；强调色默认留空跟随玻璃预设（填合法颜色才覆盖）；订阅合并去重；删除无用代码与 `three` 依赖。
 
 ## v2.10.0 更新
 
@@ -83,16 +95,19 @@
 | 设置项 | 可选 / 范围 | 默认 | 说明 |
 | --- | --- | --- | --- |
 | `glassPreset` | `emerald` / `midnight` / `soft` / `contrast` | `emerald` | 玻璃配色预设，明暗模式各自呈现 |
-| `accentColor` | 十六进制颜色 | `#2f9e7d` | 覆盖预设的强调色，删除后跟随预设 |
+| `accentColor` | 十六进制颜色 | 空 | 留空跟随玻璃预设，填合法颜色才覆盖预设强调色 |
 | `glassBlur` | 0–28 | `14` | 毛玻璃背景模糊半径 |
 | `glassBackground` | 开 / 关 | 开 | 显示青蓝 → 紫 → 青绿的渐变网格背景 |
 | `reducedMotion` | 开 / 关 | 关 | 关闭模糊与绝大多数过渡动效 |
-| `cardSize` | `mini` / `compact` / `comfortable` / `large` | `compact` | 节点卡片尺寸与密度 |
+| `cardSize` | `mini` / `compact` / `comfortable` / `large` | `mini` | 节点卡片尺寸与密度 |
 | `layoutWidth` | `adaptive` / `focused` / `full` | `adaptive` | 桌面内容区最大宽度（1536px / 1152px / 最高 2560px） |
 | `showIspRoutes` | 开 / 关 | 开 | 三网模式下显示电信、联通、移动的回程线路档位标签 |
 | `showSparklines` | 开 / 关 | 开 | 24 小时网络趋势条与节点详情历史图表是否默认展开 |
 | `overviewCardOrder` | 逗号分隔的卡片标识 | 六卡默认排布 | 首页总览卡片顺序 |
 | `overviewShow*` | 开 / 关（共 10 项） | 前六项开 | 首页总览逐卡显示开关 |
+| `backgroundEnabled` | 开 / 关 | 关 | 自定义背景图开关；开启后访客浏览器向第三方图床请求（泄露 IP 与来源），确认可接受再开 |
+| `backgroundLight` / `backgroundDark` | 图片 URL | `https://t.alcy.cc/ycy` | 亮 / 暗自定义背景图，仅接受 `https://` 或 `data:image/` |
+| `priceOverrides` | `节点名=显示文本` 分号分隔 | 空 | 手动价格，按填写原文显示（如 `$0.79/月`）；内容公开下发访客，勿填敏感信息 |
 
 `overviewCardOrder` 可用标识：`memory` 内存用量、`disk` 硬盘用量、`remainingValue` 剩余价值、`totalTraffic` 累计流量、`uploadSpeed` 实时上行、`downloadSpeed` 实时下行、`onlineNodes` 在线节点、`trafficQuota` 配额流量、`avgCpu` 平均 CPU、`expiry` 到期提醒。默认值 `memory,remainingValue,uploadSpeed,disk,totalTraffic,downloadSpeed` 与原版首屏六格一致。
 

@@ -149,20 +149,34 @@ function ensureMapData(): Promise<{ mod: MapMod; outline: MapOutline; dots: Glob
   if (loadPromise) return loadPromise;
   const ds = window.DStatusTheme;
   if (!ds || !ds.hasCapability("map")) return Promise.resolve(null);
-  loadPromise = ds
-    .load("map")
-    .then(async (mod) => {
-      const outline = await mod.outline();
-      const dots = buildGlobeDots(outline);
-      cachedMapMod = mod;
-      cachedOutline = outline;
-      cachedGlobeDots = dots;
-      return { mod, outline, dots };
-    })
-    .catch(() => {
-      loadPromise = null;
-      return null;
-    });
+  const task = (async () => {
+    const mod = await ds.load("map");
+    const outline = await mod.outline();
+    const dots = buildGlobeDots(outline);
+    cachedMapMod = mod;
+    cachedOutline = outline;
+    cachedGlobeDots = dots;
+    return { mod, outline, dots };
+  })();
+  // 超时按失败处理（清掉 loadPromise 允许重试），不让界面永久停在「加载中」；
+  // 底层请求若稍后成功仍会写入缓存，下一次重试可直接命中。
+  let timer = 0;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => reject(new Error("map data timeout")), 15_000);
+  });
+  const promise: Promise<{ mod: MapMod; outline: MapOutline; dots: GlobeDot[] } | null> =
+    Promise.race([task, timeout]).then(
+      (res) => {
+        window.clearTimeout(timer);
+        return res;
+      },
+      () => {
+        window.clearTimeout(timer);
+        if (loadPromise === promise) loadPromise = null;
+        return null;
+      }
+    );
+  loadPromise = promise;
   return loadPromise;
 }
 
@@ -295,9 +309,11 @@ interface FlagPlacement {
 type FlagNode = {
   root: HTMLDivElement;
   badge: HTMLSpanElement;
-  img: HTMLImageElement | null;
-  fallback: HTMLSpanElement | null;
+  img: HTMLImageElement;
+  fallback: HTMLSpanElement;
   src: string;
+  /** 当前 src 加载失败：隐藏破图，改显地区代码占位 */
+  failed: boolean;
 };
 
 /** 绘制节点信标与视口安全防碰撞标注（悬停/选中置顶，右近边与微遮右侧渐隐区自动避让） */
@@ -463,11 +479,17 @@ export function WorldMapPanel({
   const colorMode = useStore(ds.colorMode);
   const nodesRes = useResource(ds.nodes);
   const nodeList = nodesRes.data?.list ?? [];
+  const mapVisible =
+    cfg.home.regionMap.enabled && features["region-map"]?.availability === "ok";
+  const pillsVisible = showRegionPills && cfg.home.region.enabled && regions.length > 0;
+  // 主题「减弱动效」设置（cfg.themeSettings 随配置订阅实时更新）
+  const themeReducedMotion = cfg.themeSettings?.reducedMotion === true;
   // 每台节点的 IP 公开近似坐标 [lon, lat]；无权限/不可绘点时缺席，标记回退国家中心
   const [ipCoords, setIpCoords] = useState<Record<string, [number, number]>>({});
   const sidKey = nodeList.map((n) => n.sid).join(",");
   useEffect(() => {
-    if (!sidKey) return;
+    // 地图关闭/不显示时不订阅每台节点的 ipInfo，避免无谓的资源订阅
+    if (!mapVisible || !sidKey) return;
     const offs = sidKey.split(",").map((sid) =>
       ds.node(sid).ipInfo.subscribe((r) => {
         const loc = r.availability === "ok" ? r.data?.location : null;
@@ -490,7 +512,7 @@ export function WorldMapPanel({
     );
     return () => offs.forEach((off) => off());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sidKey]);
+  }, [sidKey, mapVisible]);
 
   const [mapState, setMapState] = useState<{
     mod: MapMod;
@@ -528,6 +550,10 @@ export function WorldMapPanel({
   const pointerOnCanvasRef = useRef(false);
   const flagLayerRef = useRef<HTMLDivElement | null>(null);
   const flagNodesRef = useRef(new Map<string, FlagNode>());
+  const themeReducedRef = useRef(themeReducedMotion);
+  themeReducedRef.current = themeReducedMotion;
+  /** 主动 destroy 释放 WebGL 上下文期间抑制 contextlost 回退（切 2D 不是故障） */
+  const suppressContextLostRef = useRef(false);
 
   /** 同步 DOM 国旗角标：按地区复用节点，只更新位置与尺寸，避免每帧重建 */
   const syncFlags = useCallback((placements: FlagPlacement[], palette: GlobePalette) => {
@@ -545,35 +571,49 @@ export function WorldMapPanel({
         const root = document.createElement("div");
         root.style.cssText =
           "position:absolute;left:0;top:0;border-radius:3px;pointer-events:none;box-sizing:border-box;will-change:transform;";
-        let img: HTMLImageElement | null = null;
-        let fallback: HTMLSpanElement | null = null;
-        if (flagUrl) {
-          img = document.createElement("img");
-          img.src = flagUrl;
-          img.alt = "";
-          img.draggable = false;
-          img.decoding = "async";
-          img.style.cssText = "display:block;width:100%;height:100%;object-fit:cover;border-radius:3px;";
-          root.appendChild(img);
-        } else {
-          fallback = document.createElement("span");
-          fallback.textContent = (p.region.code || "?").slice(0, 2).toUpperCase();
-          fallback.style.cssText =
-            "display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-weight:600;line-height:1;";
-          root.appendChild(fallback);
-        }
+        // 占位与国旗图同时建好：无图/加载失败时显地区代码，绝不留破图
+        const fallback = document.createElement("span");
+        fallback.style.cssText =
+          "display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-weight:600;line-height:1;border-radius:3px;";
+        root.appendChild(fallback);
+        const img = document.createElement("img");
+        img.alt = "";
+        img.draggable = false;
+        img.decoding = "async";
+        img.style.cssText =
+          "position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;border-radius:3px;";
+        root.appendChild(img);
         const badge = document.createElement("span");
         badge.style.cssText =
           "position:absolute;right:-7px;bottom:-7px;display:none;padding:0 4px;border-radius:999px;background:rgba(9,9,11,0.82);color:#fafafa;font-size:9px;font-weight:600;line-height:14px;box-shadow:0 0 0 1px rgba(255,255,255,0.45);";
         root.appendChild(badge);
         layer.appendChild(root);
-        node = { root, badge, img, fallback, src: flagUrl };
+        node = { root, badge, img, fallback, src: "", failed: false };
+        const current = node;
+        img.onerror = () => {
+          // 只认当前 src 的失败（换图后旧请求报错不误伤新图）
+          if (current.src && img.getAttribute("src") === current.src) {
+            current.failed = true;
+            img.style.display = "none";
+            fallback.style.display = "flex";
+          }
+        };
         pool.set(key, node);
-      } else if (p.region.flagUrl && node.src && node.src !== p.region.flagUrl && node.img) {
-        node.img.src = p.region.flagUrl;
-        node.src = p.region.flagUrl;
       }
-      const { root, badge, fallback } = node;
+      if (node.src !== flagUrl) {
+        node.src = flagUrl;
+        node.failed = false;
+        if (flagUrl) node.img.src = flagUrl;
+        else node.img.removeAttribute("src");
+      }
+      const { root, badge, img, fallback } = node;
+      const showFlag = Boolean(flagUrl) && !node.failed;
+      img.style.display = showFlag ? "block" : "none";
+      fallback.style.display = showFlag ? "none" : "flex";
+      fallback.textContent = (p.region.code || "?").slice(0, 2).toUpperCase();
+      fallback.style.color = palette.label;
+      fallback.style.backgroundColor = palette.halo;
+      fallback.style.fontSize = `${Math.max(8, p.h - 5)}px`;
       badge.style.display = p.count > 1 ? "" : "none";
       if (p.count > 1) badge.textContent = `×${p.count}`;
       root.style.display = "";
@@ -581,32 +621,29 @@ export function WorldMapPanel({
       root.style.height = `${p.h}px`;
       root.style.transform = `translate3d(${Math.round(p.x * 10) / 10}px, ${Math.round(p.y * 10) / 10}px, 0)`;
       root.style.zIndex = p.hot ? "2" : "1";
-      root.style.backgroundColor = flagUrl ? "rgba(2, 6, 23, 0.6)" : palette.halo;
+      root.style.backgroundColor = showFlag ? "rgba(2, 6, 23, 0.6)" : palette.halo;
       root.style.boxShadow = `0 0 0 ${p.hot ? 1.5 : 1}px ${p.hot ? palette.arcBeam : "rgba(255,255,255,0.55)"}, 0 2px 7px rgba(2,6,23,0.55)`;
-      if (fallback) {
-        fallback.style.color = palette.label;
-        fallback.style.fontSize = `${Math.max(8, p.h - 5)}px`;
-      }
     }
     for (const [key, node] of pool) {
       if (!seen.has(key)) node.root.style.display = "none";
     }
   }, []);
 
-  const mapVisible =
-    cfg.home.regionMap.enabled && features["region-map"]?.availability === "ok";
-  const pillsVisible = showRegionPills && cfg.home.region.enabled && regions.length > 0;
-
+  const [mapLoadError, setMapLoadError] = useState(false);
+  const [mapRetry, setMapRetry] = useState(0);
   useEffect(() => {
-    if (!mapVisible) return;
+    if (!mapVisible || mapState) return;
     let alive = true;
+    setMapLoadError(false);
     ensureMapData().then((res) => {
-      if (alive && res) setMapState(res);
+      if (!alive) return;
+      if (res) setMapState(res);
+      else setMapLoadError(true);
     });
     return () => {
       alive = false;
     };
-  }, [mapVisible]);
+  }, [mapVisible, mapState, mapRetry]);
 
   const activeRegionCodes = useMemo(
     () => new Set(regions.map((r) => r.code).filter((c): c is string => Boolean(c))),
@@ -918,6 +955,14 @@ export function WorldMapPanel({
 
   }, [motion, syncFlags]);
 
+  // 主题「减弱动效」设置切换：立即停转（系统偏好在下方主 effect 里合并判断），不重建地球表面
+  useEffect(() => {
+    motion.reduced =
+      themeReducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (motion.reduced) motion.cancel();
+    invalidate.current();
+  }, [themeReducedMotion, motion]);
+
   // 同一显示帧合并数据、指针与布局更新。
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -929,6 +974,8 @@ export function WorldMapPanel({
     let visible = true;
     let raf = 0;
     let last = 0;
+    // 限帧约 30fps：地球自转/飞线足够平滑，省一半以上绘制；dt 按真实间隔算，转速不变
+    const FRAME_MS = 1000 / 30;
 
     const redraw = () => {
       if (raf || document.hidden || !visible || !sizeRef.current.w || !sizeRef.current.h) return;
@@ -937,6 +984,10 @@ export function WorldMapPanel({
     function tick(now: number) {
       raf = 0;
       if (document.hidden || !visible) return;
+      if (last && now - last < FRAME_MS - 1) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
       const dt = last ? Math.max(0, Math.min(80, now - last)) : 0;
       last = now;
       if (sizeRef.current.dpr !== Math.min(2.5, window.devicePixelRatio || 1)) measure();
@@ -979,7 +1030,7 @@ export function WorldMapPanel({
       }
     };
     const preference = () => {
-      motion.reduced = reduced.matches;
+      motion.reduced = reduced.matches || themeReducedRef.current;
       if (motion.reduced) motion.cancel();
       last = 0;
       redraw();
@@ -994,12 +1045,24 @@ export function WorldMapPanel({
     invalidate.current = redraw;
     const surface = surfaceRef.current;
     flatKey.current = "";
+    suppressContextLostRef.current = false;
     if (surface && viewMode === "3d" && mapState.mod.projectGlobe) {
-      globe.current = createGlobeSurface(surface, mapState.dots, software, () => invalidate.current());
+      globe.current = createGlobeSurface(
+        surface,
+        mapState.dots,
+        software,
+        () => invalidate.current(),
+        // WebGL 上下文丢失/纹理全失败：翻 software 在新画布上真回退 Canvas 2D，不再重试 WebGL
+        () => {
+          if (!software) setSoftware(true);
+        }
+      );
       if (!globe.current && !software) setSoftware(true);
     }
     const lost = () => {
-      setSoftware(true);
+      // 主动释放（切 2D/卸载 destroy 里 loseContext）或旧画布的迟到事件不算故障
+      if (suppressContextLostRef.current || surfaceRef.current !== surface) return;
+      if (!software) setSoftware(true);
     };
     surface?.addEventListener("webglcontextlost", lost);
     const io = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(([entry]) => {
@@ -1020,6 +1083,8 @@ export function WorldMapPanel({
     return () => {
       invalidate.current = () => {};
       surface?.removeEventListener("webglcontextlost", lost);
+      // 切 2D/卸载：destroy 内 WEBGL_lose_context 主动归还上下文配额
+      suppressContextLostRef.current = true;
       globe.current?.destroy();
       globe.current = null;
       if (raf) cancelAnimationFrame(raf);
@@ -1197,11 +1262,24 @@ export function WorldMapPanel({
 
           {!mapState ? (
             <div
-              className={`flex items-center justify-center text-xs text-zinc-400 ${
+              className={`flex flex-col items-center justify-center gap-2 text-xs text-zinc-400 ${
                 isStage ? "h-full min-h-[120px]" : "h-[184px] sm:h-[204px]"
               }`}
             >
-              正在加载地理轮廓…
+              {mapLoadError ? (
+                <>
+                  <span>地理轮廓加载失败</span>
+                  <button
+                    type="button"
+                    onClick={() => setMapRetry((n) => n + 1)}
+                    className="rounded-md border border-zinc-400/25 dark:border-white/10 bg-white/75 dark:bg-zinc-900/55 px-2 py-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+                  >
+                    重试
+                  </button>
+                </>
+              ) : (
+                "正在加载地理轮廓…"
+              )}
             </div>
           ) : (
             <div className={canvasBoxClass}>

@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 import {
   getSdk,
+  isSafeBackgroundUrl,
   ResourceBanner,
+  useConfig,
   useLayoutWidth,
-  useResource,
   useStore,
   useThemeSettings
 } from "./sdk";
@@ -52,8 +53,8 @@ function ConnectionPill() {
 
 export function App() {
   const ds = getSdk();
-  const configRes = useResource(ds.configuration);
-  const cfg = configRes.data ?? ds.config;
+  // 与 useThemeSettings/useLayoutWidth 共用同一条 configuration 订阅（sdk 内合并），不重复订阅
+  const cfg = useConfig();
   const settings = useThemeSettings();
   const { effective: layoutWidth, resetOverride } = useLayoutWidth();
   const route = useStore(ds.router.route);
@@ -69,10 +70,16 @@ export function App() {
     else root.dataset.glassBg = "off";
     if (settings.backgroundEnabled) {
       root.dataset.customBg = "on";
-      root.style.setProperty("--custom-bg-light", `url("${settings.backgroundLight.replace(/"/g, "")}")`);
-      root.style.setProperty("--custom-bg-dark", `url("${settings.backgroundDark.replace(/"/g, "")}")`);
+      // sdk 解析处已校验（仅 https:// / data:image/，非法为空串）；这里再验一道，
+      // 非法/为空写 none 回退渐变背景，绝不把未校验地址拼进 CSS url()
+      const bgVar = (url: string) =>
+        url && isSafeBackgroundUrl(url) ? `url(${JSON.stringify(url)})` : "none";
+      root.style.setProperty("--custom-bg-light", bgVar(settings.backgroundLight));
+      root.style.setProperty("--custom-bg-dark", bgVar(settings.backgroundDark));
     } else {
       root.removeAttribute("data-custom-bg");
+      root.style.removeProperty("--custom-bg-light");
+      root.style.removeProperty("--custom-bg-dark");
     }
     if (settings.reducedMotion) root.setAttribute("data-reduced-motion", "on");
     else root.removeAttribute("data-reduced-motion");

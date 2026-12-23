@@ -1,11 +1,14 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type {
   ExpiryFilter,
+  HomeMemoryValue,
+  HomeNetworkMode,
   IspRouteTier,
   NetworkBucket,
   NetworkView,
   NodeView,
-  SortKey
+  SortKey,
+  ThemeConfig
 } from "../dstatus-theme";
 import type { CardSize } from "../sdk";
 import {
@@ -148,35 +151,142 @@ function routeTierClass(tier: IspRouteTier): string {
   }
 }
 
+type ThemeSettingsValue = ReturnType<typeof useThemeSettings>;
+
 /**
- * 续费价格 pill 文字（如 ¥59/年）：
+ * 手动价格查找：必须查自有属性。节点名恰为 toString / constructor 等时，
+ * 直接 priceOverrides[name] 会拿到 Object.prototype 上的函数/对象，
+ * 当作 React 子节点渲染直接崩溃；无手动价时应返回 undefined。
+ */
+function manualPrice(settings: ThemeSettingsValue, nodeName: string): string | undefined {
+  const overrides = settings.priceOverrides;
+  if (!Object.prototype.hasOwnProperty.call(overrides, nodeName)) return undefined;
+  const value: unknown = overrides[nodeName];
+  return typeof value === "string" && value ? value : undefined;
+}
+
+/** 报价保留必要小数：$10.05 不能被一位小数舍成 $10.1，$10.5 也不补成 $10.50 */
+function necessaryDigits(price: number): number {
+  for (let digits = 0; digits <= 4; digits++) {
+    const factor = 10 ** digits;
+    if (Math.abs(Math.round(price * factor) / factor - price) < 1e-9) return digits;
+  }
+  return 4;
+}
+
+/** 金额千分位（剩余价值 / 年化价），保留指定小数位 */
+function groupedMoney(value: number, digits: number): string {
+  return value.toLocaleString("en-US", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits
+  });
+}
+
+/**
+ * 续费价格 pill（如 ¥59/年）：
  * 站长手动价格（priceOverrides 设置，节点名=显示文本）优先，原文显示；
  * SDK 不暴露账单原币金额/周期，其次用公开购买报价（原币种+周期）；
- * 没有报价时用资产剩余价值的每秒速率折算年价（CNY，速率=账单金额/周期秒数，年化即续费价的人民币折算）；
- * 两者都拿不到回退到期天数。
+ * 手动价与报价不受到期字段门控：没设到期、或站长关了到期字段，照常显示。
+ * 没有手动价/报价时才回退到期相关信息（年化折算价 ≈ / 到期天数），
+ * 这部分仍受 expireTime 字段与到期状态门控；无可显示内容时整 pill 不渲染。
  */
-function RenewalPriceText({ node }: { node: NodeView }) {
-  const settings = useThemeSettings();
+function RenewalPricePill({
+  node,
+  manual,
+  ratePerSecond,
+  showExpiry,
+  variant
+}: {
+  node: NodeView;
+  manual: string | undefined;
+  ratePerSecond: number | null;
+  showExpiry: boolean;
+  variant: "mini" | "card";
+}) {
+  const fm = getSdk().format;
+  const offer = node.purchase;
+  const hasOffer = Boolean(offer && offer.price !== null && offer.currency);
+  const expiryVisible = showExpiry && node.expiry.state !== "unset";
+
+  let text: string | null = null;
+  let title: string | undefined;
+  if (manual) {
+    text = manual;
+  } else if (hasOffer && offer && offer.price !== null && offer.currency) {
+    const cycle = fm.billingCycle(offer.cycle, offer.periodDays).text;
+    const money = fm.money(offer.price, offer.currency, necessaryDigits(offer.price)).text;
+    text = offer.cycle === "one-time" || offer.cycle === "unknown" ? money : `${money}/${cycle}`;
+  } else if (expiryVisible && ratePerSecond !== null && ratePerSecond > 0) {
+    // 速率=账单金额/周期秒数，年化是续费价的人民币近似折算，必须标 ≈
+    const annual = ratePerSecond * 365 * 86400;
+    const digits = annual >= 10 ? (Number.isInteger(Math.round(annual * 10) / 10) ? 0 : 1) : 2;
+    text = `≈¥${groupedMoney(annual, digits)}/年`;
+    title = "按剩余价值速率折算的年化价（近似）";
+  } else if (expiryVisible) {
+    text = fm.expiry(node.expiry, "remaining").text;
+  }
+  if (text === null) return null;
+
+  const urgent =
+    expiryVisible && (node.expiry.severity === "critical" || node.expiry.severity === "warn");
+  const className =
+    variant === "mini"
+      ? `rounded-full px-2 py-0.5 font-medium tabular-nums ${
+          urgent
+            ? severityTone(node.expiry.severity).badge
+            : "bg-zinc-500/10 text-zinc-600 dark:text-zinc-300"
+        }`
+      : `rounded-md border px-1.5 py-0.5 text-[10px] font-medium tabular-nums ${
+          urgent
+            ? severityTone(node.expiry.severity).badge
+            : "border-transparent text-zinc-500 dark:text-zinc-400 bg-zinc-100/80 dark:bg-zinc-800/80"
+        }`;
+  return (
+    <span
+      className={className}
+      title={title ?? (expiryVisible ? fm.expiry(node.expiry, "date").fullText : undefined)}
+    >
+      {text}
+    </span>
+  );
+}
+
+/**
+ * 列表视图的价格 pill：列表行本身不订阅 value，这里单独订阅一次（仅此一份），
+ * 手动价由父级传入，不再重复订阅 config/themeSettings。
+ * 无手动价/报价且到期字段关闭时连 value 都不必订——但 hooks 不能条件调用，
+ * 故由父级决定是否挂载本组件（见列表行渲染处）。
+ */
+function ListRenewalPricePill({
+  node,
+  manual,
+  showExpiry
+}: {
+  node: NodeView;
+  manual: string | undefined;
+  showExpiry: boolean;
+}) {
   const ds = getSdk();
-  const fm = ds.format;
   const handle = useMemo(() => ds.node(node.sid), [ds, node.sid]);
   const valueRes = useResource(handle.value);
-  const manual = settings.priceOverrides[node.name];
-  if (manual) return <>{manual}</>;
-  const offer = node.purchase;
-  if (offer && offer.price !== null && offer.currency) {
-    const cycle = fm.billingCycle(offer.cycle, offer.periodDays).text;
-    const digits = Number.isInteger(offer.price) ? 0 : offer.price >= 10 ? 1 : 2;
-    const money = fm.money(offer.price, offer.currency, digits).text;
-    return <>{offer.cycle === "one-time" || offer.cycle === "unknown" ? money : `${money}/${cycle}`}</>;
-  }
-  const rate = valueRes.data?.ratePerSecond ?? null;
-  if (rate !== null && rate > 0) {
-    const annual = rate * 365 * 86400;
-    const text = annual >= 10 ? annual.toFixed(1).replace(/\.0$/, "") : annual.toFixed(2);
-    return <>{`¥${text}/年`}</>;
-  }
-  return <>{fm.expiry(node.expiry, "remaining").text}</>;
+  return (
+    <RenewalPricePill
+      node={node}
+      manual={manual}
+      ratePerSecond={valueRes.data?.ratePerSecond ?? null}
+      showExpiry={showExpiry}
+      variant="card"
+    />
+  );
+}
+
+/** 配额口径：unlimited 为 null 表示配置未读到，绝不能标「不限」 */
+function quotaSuffix(node: NodeView): string {
+  const fm = getSdk().format;
+  const t = node.traffic;
+  if (t.limit !== null) return `/${fm.bytes(t.limit, t.unitBase).text}`;
+  if (t.unlimited === true) return " · 不限";
+  return " · 配额未知";
 }
 
 const NodeCard = memo(function NodeCard({
@@ -184,6 +294,10 @@ const NodeCard = memo(function NodeCard({
   net,
   pinned,
   size,
+  cfg,
+  settings,
+  homeNetwork,
+  homeMemory,
   onTogglePin,
   onFilterTag
 }: {
@@ -191,18 +305,20 @@ const NodeCard = memo(function NodeCard({
   net: NetworkView | undefined;
   pinned: boolean;
   size: CardSize;
+  /** config / themeSettings / 偏好由 HomePage 订阅一次后下传，避免每张卡重复订阅同一 store */
+  cfg: ThemeConfig;
+  settings: ThemeSettingsValue;
+  homeNetwork: HomeNetworkMode;
+  homeMemory: HomeMemoryValue;
   onTogglePin: (sid: string) => void;
   onFilterTag: (name: string) => void;
 }) {
   const ds = getSdk();
   const fm = ds.format;
-  const cfg = useConfig();
-  const settings = useThemeSettings();
-  const homeNetwork = useStore(ds.preferences.homeNetwork);
-  const homeMemory = useStore(ds.preferences.homeMemory);
   const valueHandle = useMemo(() => ds.node(node.sid), [ds, node.sid]);
   const valueRes = useResource(valueHandle.value);
   const remainingValue = valueRes.data?.remaining ?? null;
+  const manual = manualPrice(settings, node.name);
   const [tagsExpanded, setTagsExpanded] = useState(false);
 
   const tone = severityTone(node.online ? "ok" : "offline");
@@ -264,6 +380,15 @@ const healthTitle = node.online ? "在线" : "离线";
 
   // ---- mini 卡片：参考 Komari GlassOps 的迷你卡（2×2 指标 + 三格状态面板 + 延迟/丢包摘要）----
   if (size === "mini") {
+    // 回程标签开启时首列放宽，给「电信 GIA」留位，各行列宽一致不跳动（类名须为字面量供 Tailwind 扫描）
+    const ispGridCols =
+      showFields.latency && showFields.packetLoss
+        ? showRoutes
+          ? "grid-cols-[5.2rem_minmax(0,1fr)_minmax(0,1fr)]"
+          : "grid-cols-[3.4rem_minmax(0,1fr)_minmax(0,1fr)]"
+        : showRoutes
+          ? "grid-cols-[5.2rem_minmax(0,1fr)]"
+          : "grid-cols-[3.4rem_minmax(0,1fr)]";
     const metricCell = (
       label: string,
       value: ReturnType<typeof fm.percent>,
@@ -322,18 +447,13 @@ const healthTitle = node.online ? "在线" : "离线";
                 : "在线"
               : fm.offline(node.lastOnlineAt).text}
           </span>
-          {showFields.expireTime && node.expiry.state !== "unset" && (
-            <span
-              className={`rounded-full px-2 py-0.5 font-medium tabular-nums ${
-                node.expiry.severity === "critical" || node.expiry.severity === "warn"
-                  ? severityTone(node.expiry.severity).badge
-                  : "bg-zinc-500/10 text-zinc-600 dark:text-zinc-300"
-              }`}
-              title={fm.expiry(node.expiry, "date").fullText}
-            >
-              <RenewalPriceText node={node} />
-            </span>
-          )}
+          <RenewalPricePill
+            node={node}
+            manual={manual}
+            ratePerSecond={valueRes.data?.ratePerSecond ?? null}
+            showExpiry={showFields.expireTime}
+            variant="mini"
+          />
           {node.protocol && (
             <span className="rounded-full bg-zinc-500/10 px-2 py-0.5 font-mono text-zinc-500 dark:text-zinc-400">
               {fm.protocol(node.protocol).text}
@@ -380,19 +500,23 @@ const healthTitle = node.online ? "在线" : "离线";
           {metricCell(
             "流量",
             fm.percent(node.traffic.usage),
-            node.traffic.unlimited ? null : node.traffic.usage,
+            node.traffic.unlimited === true ? null : node.traffic.usage,
             node.traffic.overLimit ? "critical" : node.traffic.severity,
             node.traffic.readState === "ok"
               ? `${fm.bytes(node.traffic.used, node.traffic.unitBase).text}${
-                  !node.traffic.unlimited && node.traffic.limit !== null
+                  node.traffic.limit !== null
                     ? ` / ${fm.bytes(node.traffic.limit, node.traffic.unitBase).text}`
-                    : " · 不限"
+                    : node.traffic.unlimited === true
+                      ? " · 不限"
+                      : " · 配额未知"
                 }`
-              : "--",
+              : fm.trafficState(node.traffic).text,
             <span className="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
-              {node.traffic.readState === "ok" && !node.traffic.unlimited && node.traffic.usage !== null
+              {node.traffic.readState === "ok" && node.traffic.usage !== null
                 ? fm.percent(node.traffic.usage).text
-                : "∞"}
+                : node.traffic.readState === "ok" && node.traffic.unlimited === true
+                  ? "∞"
+                  : "—"}
             </span>
           )}
         </div>
@@ -411,13 +535,20 @@ const healthTitle = node.online ? "在线" : "离线";
               </div>
             </div>
           </div>
-          <div className="min-w-0 rounded-lg border border-zinc-100 dark:border-zinc-800/75 p-2">
+          <div
+            className="min-w-0 rounded-lg border border-zinc-100 dark:border-zinc-800/75 p-2"
+            title="开机以来累计流量（按该节点流量进位 unitBase 显示）"
+          >
             <div className="mb-1 flex items-center gap-1 text-[9px] font-semibold text-zinc-500 dark:text-zinc-400">
-              <span className="truncate">累计流量</span>
+              <span className="truncate">累计流量 · 开机</span>
             </div>
             <div className="space-y-0.5 text-[9px] tabular-nums text-zinc-600 dark:text-zinc-300">
-              <div className="truncate">↑ {fm.bytes(node.net.outTotal).text}</div>
-              <div className="truncate">↓ {fm.bytes(node.net.inTotal).text}</div>
+              <div className="truncate">
+                ↑ {node.net.outTotal === null ? "—" : fm.bytes(node.net.outTotal, node.traffic.unitBase).text}
+              </div>
+              <div className="truncate">
+                ↓ {node.net.inTotal === null ? "—" : fm.bytes(node.net.inTotal, node.traffic.unitBase).text}
+              </div>
             </div>
           </div>
           <div className="min-w-0 rounded-lg border border-zinc-100 dark:border-zinc-800/75 p-2">
@@ -432,7 +563,7 @@ const healthTitle = node.online ? "在线" : "离线";
               </div>
               <div className="truncate text-zinc-400 dark:text-zinc-500">
                 {remainingValue !== null
-                  ? `¥${remainingValue.toFixed(2)}`
+                  ? `¥${groupedMoney(remainingValue, 2)}`
                   : node.expiry.state === "unset"
                     ? "-"
                     : fm.expiry(node.expiry, "date").text}
@@ -445,11 +576,7 @@ const healthTitle = node.online ? "在线" : "离线";
           homeNetwork === "isp" && net.isps.length > 0 ? (
             <div className="rounded-lg bg-zinc-500/8 px-2 py-1.5 dark:bg-zinc-100/5">
               <div
-                className={`mb-1 grid gap-x-2 text-[9px] font-semibold text-zinc-400 dark:text-zinc-500 ${
-                  showFields.latency && showFields.packetLoss
-                    ? "grid-cols-[3.4rem_minmax(0,1fr)_minmax(0,1fr)]"
-                    : "grid-cols-[3.4rem_minmax(0,1fr)]"
-                }`}
+                className={`mb-1 grid gap-x-2 text-[9px] font-semibold text-zinc-400 dark:text-zinc-500 ${ispGridCols}`}
               >
                 <span>线路</span>
                 {showFields.latency && <span className="text-right">延迟</span>}
@@ -462,20 +589,24 @@ const healthTitle = node.online ? "在线" : "离线";
                     isp.state !== "loading" &&
                     isp.state !== "refresh-failed";
                   const isUnresp = !notConfigured && isp.unresponsive === true;
-                  const rowGrid = `grid items-center gap-x-2 ${
-                    showFields.latency && showFields.packetLoss
-                      ? "grid-cols-[3.4rem_minmax(0,1fr)_minmax(0,1fr)]"
-                      : "grid-cols-[3.4rem_minmax(0,1fr)]"
-                  }`;
+                  const rowGrid = `grid items-center gap-x-2 ${ispGridCols}`;
                   const hasTrend = settings.showSparklines && isp.trend24h.length > 0;
                   return (
                     <div key={isp.code}>
                       <div className={`${rowGrid} text-[10px] tabular-nums`}>
                         <span className="flex min-w-0 items-center gap-1.5" title={isp.isp}>
                           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ds-accent)]" />
-                          <span className="truncate font-medium text-zinc-600 dark:text-zinc-300">
+                          <span className="shrink-0 font-medium text-zinc-600 dark:text-zinc-300">
                             {ispShortName(isp)}
                           </span>
+                          {showRoutes && isp.route && (
+                            <span
+                              className={`truncate font-medium ${routeTierClass(isp.route.tier)}`}
+                              title={isp.route.label}
+                            >
+                              {isp.route.short || isp.route.label}
+                            </span>
+                          )}
                         </span>
                         {showFields.latency && (
                           <span
@@ -669,18 +800,13 @@ const healthTitle = node.online ? "在线" : "离线";
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {showFields.expireTime && node.expiry.state !== "unset" && (
-            <span
-              className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium tabular-nums ${
-                node.expiry.severity === "critical" || node.expiry.severity === "warn"
-                  ? severityTone(node.expiry.severity).badge
-                  : "border-transparent text-zinc-500 dark:text-zinc-400 bg-zinc-100/80 dark:bg-zinc-800/80"
-              }`}
-              title={fm.expiry(node.expiry, "date").fullText}
-            >
-              <RenewalPriceText node={node} />
-            </span>
-          )}
+          <RenewalPricePill
+            node={node}
+            manual={manual}
+            ratePerSecond={valueRes.data?.ratePerSecond ?? null}
+            showExpiry={showFields.expireTime}
+            variant="card"
+          />
           {pinButton}
         </div>
       </div>
@@ -819,26 +945,24 @@ const healthTitle = node.online ? "在线" : "离线";
               />
             </span>
           </div>
-          {node.traffic.readState === "ok" && (
+          {node.traffic.readState === "ok" ? (
             <span className="tabular-nums text-[11px] text-zinc-600 dark:text-zinc-300 truncate">
               {fm.bytes(node.traffic.used, node.traffic.unitBase).text}
-              {!node.traffic.unlimited && node.traffic.limit !== null ? (
-                <span className="text-zinc-400 dark:text-zinc-500">
-                  /{fm.bytes(node.traffic.limit, node.traffic.unitBase).text}
-                </span>
-              ) : (
-                <span className="text-zinc-400 dark:text-zinc-500"> · 不限</span>
-              )}
+              <span className="text-zinc-400 dark:text-zinc-500">{quotaSuffix(node)}</span>
               {node.traffic.overLimit && node.traffic.usedToLimitRatio !== null && (
                 <span className="ml-1 font-semibold text-rose-600 dark:text-rose-400">
                   ({fm.ratio(node.traffic.usedToLimitRatio).text})
                 </span>
               )}
             </span>
+          ) : (
+            <span className="tabular-nums text-[11px] text-zinc-400 dark:text-zinc-500 truncate">
+              {fm.trafficState(node.traffic).text}
+            </span>
           )}
         </div>
 
-        {node.traffic.readState === "ok" && !node.traffic.unlimited && node.traffic.usage !== null && (
+        {node.traffic.readState === "ok" && node.traffic.unlimited !== true && node.traffic.usage !== null && (
           <MetricBar
             percent={node.traffic.usage}
             severity={node.traffic.overLimit ? "critical" : node.traffic.severity}
@@ -851,9 +975,11 @@ const healthTitle = node.online ? "在线" : "离线";
           <span>
             {node.traffic.readState === "ok"
               ? `${
-                  node.traffic.unlimited
+                  node.traffic.unlimited === true
                     ? "不限量"
-                    : fm.trafficPeriod(node.traffic.period, "short").text || "流量"
+                    : node.traffic.limit === null && node.traffic.unlimited === null
+                      ? "配额未知"
+                      : fm.trafficPeriod(node.traffic.period, "short").text || "流量"
                 }${
                   node.traffic.todayUsed !== null
                     ? ` · 今日 ${fm.bytes(node.traffic.todayUsed, node.traffic.unitBase).text}`
@@ -1005,6 +1131,36 @@ const healthTitle = node.online ? "在线" : "离线";
   );
 });
 
+/** 首页局部资源（概况 / 网络）失败提示条：保留重试入口，不让整块静默消失 */
+function InlineResourceNotice({
+  title,
+  detail,
+  onRetry
+}: {
+  title: string;
+  detail?: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="ds-surface flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border px-3 py-2 text-xs"
+    >
+      <span className="font-medium text-rose-600 dark:text-rose-400">{title}</span>
+      {detail && <span className="min-w-0 truncate text-zinc-500 dark:text-zinc-400">{detail}</span>}
+      {onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="ml-auto shrink-0 font-medium text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-50 cursor-pointer"
+        >
+          重新加载
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function HomePage() {
   const ds = getSdk();
   const fm = ds.format;
@@ -1016,6 +1172,7 @@ export function HomePage() {
   const resultsRes = useResource(ds.homeQuery.results);
   const homeView = useStore(ds.preferences.homeView);
   const homeNetwork = useStore(ds.preferences.homeNetwork);
+  const homeMemory = useStore(ds.preferences.homeMemory);
   const homeSort = useStore(ds.preferences.homeSort);
   const realtimeSort = useStore(ds.preferences.homeRealtimeSort);
   const groupSelMode = useStore(ds.preferences.homeGroupSelection);
@@ -1165,16 +1322,37 @@ export function HomePage() {
 
   return (
     <div className="space-y-3">
-      {/* 首页概况：左数右图 + 全宽地区快筛 */}
+      {/* 首页概况：左数右图 + 全宽地区快筛；拉取失败给提示+重试，不整块静默消失 */}
+      {overviewRes.error && (
+        <InlineResourceNotice
+          title={ov ? "概况刷新失败，显示上次数据" : "概况数据加载失败"}
+          detail={fm.error(overviewRes.error).text}
+          onRetry={() => overviewRes.refresh()}
+        />
+      )}
+      {!ov && !overviewRes.error && overviewRes.phase === "loading" && (
+        <div role="status" className="px-1 py-2 text-xs text-zinc-500 dark:text-zinc-400">
+          正在加载概况数据…
+        </div>
+      )}
       {ov && (
         <HomeDashboard
           ov={ov}
+          cfg={cfg}
+          settings={settings}
           query={query}
           hasActiveFilters={hasActiveFilters}
           hoveredRegion={hoveredRegion}
           onHoverRegion={setHoveredRegion}
           onToggleRegion={toggleRegion}
           onApplySort={applySort}
+        />
+      )}
+      {netRes.error && cfg.home.networkHasTargets && (cfg.home.fields.latency || cfg.home.fields.packetLoss) && (
+        <InlineResourceNotice
+          title={netRes.data ? "网络数据刷新失败，显示上次数据" : "网络数据加载失败，卡片暂无延迟 / 丢包"}
+          detail={fm.error(netRes.error).text}
+          onRetry={() => netRes.refresh()}
         />
       )}
 
@@ -1562,7 +1740,7 @@ export function HomePage() {
                       {sortArrow("expiry")}
                     </button>
                   ) : (
-                    <span>置顶</span>
+                    <span>价格 / 置顶</span>
                   )}
                 </th>
               </tr>
@@ -1589,6 +1767,10 @@ const healthTitle = node.online ? "在线" : "离线";
                         ? "warn"
                         : "ok";
                 const isPinned = pinnedSet.has(node.sid);
+                const manual = manualPrice(settings, node.name);
+                const hasOfferPrice = Boolean(
+                  node.purchase && node.purchase.price !== null && node.purchase.currency
+                );
                 return (
                   <tr
                     key={node.sid}
@@ -1696,14 +1878,9 @@ const healthTitle = node.online ? "在线" : "离线";
                       {node.traffic.readState === "ok" ? (
                         <>
                           <span>{fm.bytes(node.traffic.used, node.traffic.unitBase).text}</span>
-                          {!node.traffic.unlimited && node.traffic.limit !== null ? (
-                            <span className="text-zinc-400 dark:text-zinc-500">
-                              {" / "}
-                              {fm.bytes(node.traffic.limit, node.traffic.unitBase).text}
-                            </span>
-                          ) : (
-                            <span className="text-zinc-400 dark:text-zinc-500"> · 不限</span>
-                          )}
+                          <span className="text-zinc-400 dark:text-zinc-500">
+                            {quotaSuffix(node)}
+                          </span>
                           {node.traffic.overLimit && node.traffic.usedToLimitRatio !== null && (
                             <span className="ml-1 font-semibold text-rose-600 dark:text-rose-400">
                               ({fm.ratio(node.traffic.usedToLimitRatio).text})
@@ -1712,9 +1889,7 @@ const healthTitle = node.online ? "在线" : "离线";
                         </>
                       ) : (
                         <span className="text-zinc-400 dark:text-zinc-500">
-                          {node.traffic.readState === "loading" || node.traffic.readState === "pending"
-                            ? fm.trafficState(node.traffic).text
-                            : "--"}
+                          {fm.trafficState(node.traffic).text}
                         </span>
                       )}
                     </td>
@@ -1765,13 +1940,14 @@ const healthTitle = node.online ? "在线" : "离线";
                                         cfg.home.fields.packetLoss &&
                                         !notConfigured &&
                                         !isUnresp &&
-                                        (isp.lossPct ?? 0) >= 1 && (
+                                        (isp.lossPct === null || isp.lossPct >= 1) && (
                                           <span
                                             className={`text-[10px] ${
                                               lossToneClass(isp.lossPct)
                                             }`}
+                                            title={isp.lossPct === null ? "丢包未知" : undefined}
                                           >
-                                            {fm.loss(isp.lossPct).text}
+                                            {isp.lossPct === null ? "—" : fm.loss(isp.lossPct).text}
                                           </span>
                                         )}
                                     </span>
@@ -1828,18 +2004,21 @@ const healthTitle = node.online ? "在线" : "离线";
                     )}
                     <td className={`${rowPy} pl-2 pr-4 text-right`}>
                       <div className="inline-flex items-center gap-1.5">
-                        {cfg.home.fields.expireTime && node.expiry.state !== "unset" && (
-                          <span
-                            className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium tabular-nums ${
-                              node.expiry.severity === "critical" || node.expiry.severity === "warn"
-                                ? severityTone(node.expiry.severity).badge
-                                : "border-transparent text-zinc-500 dark:text-zinc-400 bg-zinc-100/80 dark:bg-zinc-800/80"
-                            }`}
-                            title={fm.expiry(node.expiry, "date").fullText}
-                          >
-                            <RenewalPriceText node={node} />
-                          </span>
-                        )}
+                        {manual || hasOfferPrice ? (
+                          <RenewalPricePill
+                            node={node}
+                            manual={manual}
+                            ratePerSecond={null}
+                            showExpiry={cfg.home.fields.expireTime}
+                            variant="card"
+                          />
+                        ) : cfg.home.fields.expireTime && node.expiry.state !== "unset" ? (
+                          <ListRenewalPricePill
+                            node={node}
+                            manual={manual}
+                            showExpiry={cfg.home.fields.expireTime}
+                          />
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => ds.preferences.pinned.toggle(node.sid)}
@@ -1880,6 +2059,10 @@ const healthTitle = node.online ? "在线" : "离线";
                 net={defer ? oldNet : net}
                 pinned={pinnedSet.has(node.sid)}
                 size={cardSize}
+                cfg={cfg}
+                settings={settings}
+                homeNetwork={homeNetwork}
+                homeMemory={homeMemory}
                 onTogglePin={handleTogglePin}
                 onFilterTag={toggleTag}
               />

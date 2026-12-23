@@ -15,10 +15,9 @@
     },
     "accentColor": {
       "type": "string",
-      "format": "color",
       "title": "主题强调色",
-      "description": "覆盖玻璃预设的强调色，用于重点指标与图标点缀（十六进制 #RGB / #RRGGBB）。删除该项则跟随所选玻璃预设。",
-      "default": "#2f9e7d"
+      "description": "留空（默认）跟随所选玻璃预设的强调色；只有填写十六进制颜色（#RGB / #RRGGBB）时才覆盖预设，用于重点指标与图标点缀。填了非法值同样回退预设色。",
+      "default": ""
     },
     "glassBlur": {
       "type": "integer",
@@ -37,19 +36,19 @@
     "backgroundEnabled": {
       "type": "boolean",
       "title": "启用自定义背景图",
-      "description": "默认启用随机壁纸（与 Komari 主题一致）；关闭后使用 GlassOps 渐变网格背景。",
-      "default": true
+      "description": "默认关闭，使用 GlassOps 渐变网格背景。开启后，访客浏览器会直接向背景图所在的第三方服务器请求图片，该服务器由此能看到访客的 IP 地址、浏览器信息（User-Agent）与来源站点（Referer）；默认图为第三方随机壁纸服务 https://t.alcy.cc/ycy。确认可接受这一隐私影响后再开启。",
+      "default": false
     },
     "backgroundLight": {
       "type": "string",
       "title": "亮色背景图 URL",
-      "description": "亮色模式背景图片地址，留空回退默认随机壁纸。",
+      "description": "亮色模式背景图片地址，仅在「启用自定义背景图」开启时加载。仅支持 https:// 或 data:image/ 地址；留空回退默认随机壁纸 https://t.alcy.cc/ycy，填了非法地址则不加载图片、回退渐变背景。注意：访客浏览器会直接请求该地址，图片服务器能看到访客 IP 与来源站点。",
       "default": "https://t.alcy.cc/ycy"
     },
     "backgroundDark": {
       "type": "string",
       "title": "暗色背景图 URL",
-      "description": "暗色模式背景图片地址，留空回退默认随机壁纸。",
+      "description": "暗色模式背景图片地址，仅在「启用自定义背景图」开启时加载。仅支持 https:// 或 data:image/ 地址；留空回退默认随机壁纸 https://t.alcy.cc/ycy，填了非法地址则不加载图片、回退渐变背景。注意：访客浏览器会直接请求该地址，图片服务器能看到访客 IP 与来源站点。",
       "default": "https://t.alcy.cc/ycy"
     },
     "reducedMotion": {
@@ -162,7 +161,7 @@
     "priceOverrides": {
       "type": "string",
       "title": "手动价格（节点名=显示文本）",
-      "description": "覆盖卡片/列表价格 pill 的显示，币种与周期全按填写原文，如 $0.79/月、¥59/年。每条格式「节点名=显示文本」，多条用英文分号 ; 或换行分隔。例：Cloudnium-LAX=$0.79/月;WAWO-HK Simple=¥59/年。没填的节点走自动价格（公开报价→人民币折算→剩余天数）。",
+      "description": "覆盖卡片/列表价格 pill 的显示，币种与周期全按填写原文，如 $0.79/月、¥59/年。每条格式「节点名=显示文本」，多条用英文分号 ; 或换行分隔。例：Cloudnium-LAX=$0.79/月;WAWO-HK Simple=¥59/年。没填的节点走自动价格（公开报价→人民币折算→剩余天数）。注意：本设置内容会公开下发给所有访客（查看页面数据即可见），请勿填写成本价、账号、备注等敏感信息，只填愿意公开的价格文本。",
       "default": ""
     }
   },

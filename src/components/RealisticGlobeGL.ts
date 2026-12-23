@@ -299,13 +299,29 @@ function compile(gl: WebGLRenderingContext, type: number, src: string): WebGLSha
   return sh;
 }
 
-function loadTexture(gl: WebGLRenderingContext, url: string): Promise<WebGLTexture | null> {
+/** 主动释放 WebGL 上下文（切换 2D/销毁/初始化失败时归还浏览器上下文配额，避免反复切换耗尽后被强制丢失） */
+function loseContext(gl: WebGLRenderingContext) {
+  try {
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+  } catch { /* 已丢失则忽略 */ }
+}
+
+function loadTextureOnce(gl: WebGLRenderingContext, url: string): Promise<WebGLTexture | null> {
   return new Promise((resolve) => {
     const img = new Image();
+    let settled = false;
+    const done = (tex: WebGLTexture | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(tex);
+    };
+    // 图片请求挂死时按失败处理，交给上层重试/回退，不永久空白
+    const timer = window.setTimeout(() => done(null), 10_000);
     img.onload = () => {
       try {
         const tex = gl.createTexture();
-        if (!tex) return resolve(null);
+        if (!tex) return done(null);
         gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
@@ -320,19 +336,36 @@ function loadTexture(gl: WebGLRenderingContext, url: string): Promise<WebGLTextu
           const max = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number;
           gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, max));
         }
-        resolve(tex);
+        done(tex);
       } catch {
-        resolve(null);
+        done(null);
       }
     };
-    img.onerror = () => resolve(null);
+    img.onerror = () => done(null);
     img.src = url;
   });
 }
 
+/** 纹理加载失败重试（带退避与 cache-bust 绕过坏缓存）；全部失败返回 null，由调用方回退 */
+async function loadTexture(gl: WebGLRenderingContext, url: string): Promise<WebGLTexture | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (gl.isContextLost()) return null;
+    const src =
+      attempt === 0 || url.startsWith("data:") || url.startsWith("blob:")
+        ? url
+        : `${url}${url.includes("?") ? "&" : "?"}retry=${attempt}`;
+    const tex = await loadTextureOnce(gl, src);
+    if (tex) return tex;
+    if (attempt < 2) await new Promise((r) => window.setTimeout(r, 400 * (attempt + 1)));
+  }
+  return null;
+}
+
 export function createWebGLGlobeSurface(
   canvas: HTMLCanvasElement,
-  onReady?: () => void
+  onReady?: () => void,
+  /** 上下文丢失或纹理全部加载失败时回调：调用方应切换到 Canvas 2D 软件渲染，不要再重试 WebGL */
+  onFail?: () => void
 ): Surface | null {
   if (webglUnavailable) return null;
   const attrs: WebGLContextAttributes = {
@@ -356,6 +389,7 @@ export function createWebGLGlobeSurface(
     if (vs) gl.deleteShader(vs);
     if (fs) gl.deleteShader(fs);
     if (program) gl.deleteProgram(program);
+    loseContext(gl);
     return null;
   }
   gl.attachShader(program, vs);
@@ -368,6 +402,7 @@ export function createWebGLGlobeSurface(
     gl.deleteShader(vs);
     gl.deleteShader(fs);
     webglUnavailable = true;
+    loseContext(gl);
     return null;
   }
   gl.deleteShader(vs);
@@ -422,6 +457,7 @@ export function createWebGLGlobeSurface(
   let dayTex: WebGLTexture | null = null;
   let nightTex: WebGLTexture | null = null;
   let disposed = false;
+  let failed = false;
   let dirty = true;
   let lastKey = "";
   let lastView: View | null = null;
@@ -436,17 +472,34 @@ export function createWebGLGlobeSurface(
     lastKey = "";
   }, 60_000);
 
+  /** 真回退：标记 WebGL 不可用并通知调用方切 Canvas 2D；不 preventDefault、不尝试恢复上下文 */
+  const fail = () => {
+    if (disposed || failed) return;
+    failed = true;
+    webglUnavailable = true;
+    window.clearInterval(solarTimer);
+    onFail?.();
+  };
+  const onContextLost = () => fail();
+  canvas.addEventListener("webglcontextlost", onContextLost);
+
   Promise.all([loadTexture(gl, dayUrl), loadTexture(gl, nightUrl)]).then(([d, n]) => {
-    if (disposed) return;
-    dayTex = d;
-    nightTex = n;
+    if (disposed || failed) return;
+    // 一张纹理失败时用另一张顶替（昼夜效果打折但地球可见）；两张都失败则回退软件渲染
+    dayTex = d ?? n;
+    nightTex = n ?? d;
+    if (!dayTex || !nightTex) {
+      fail();
+      return;
+    }
     dirty = true;
     if (!readyNotified) { readyNotified = true; onReady?.(); }
   });
 
   return {
     draw(view, palette) {
-      if (disposed || !gl) return;
+      if (disposed || failed || !gl) return;
+      if (gl.isContextLost()) { fail(); return; }
       const { r, cx, cy, dpr, lng0, lat0 } = view;
       const dark = document.documentElement.dataset.colorMode === "dark";
       const key = `${lng0.toFixed(2)}|${lat0.toFixed(2)}|${r.toFixed(1)}|${dpr.toFixed(2)}|${dark ? 1 : 0}`;
@@ -531,13 +584,17 @@ export function createWebGLGlobeSurface(
       dirty = false;
     },
     destroy() {
+      if (disposed) return;
       disposed = true;
       window.clearInterval(solarTimer);
-      if (gl) {
-        if (dayTex) gl.deleteTexture(dayTex);
+      // 先摘监听：主动释放上下文（切 2D/卸载）不应被误判为上下文丢失而触发软件回退
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      if (gl && !gl.isContextLost()) {
+        if (dayTex && dayTex !== nightTex) gl.deleteTexture(dayTex);
         if (nightTex) gl.deleteTexture(nightTex);
         if (buf) gl.deleteBuffer(buf);
         gl.deleteProgram(program);
+        loseContext(gl);
       }
       dayTex = null;
       nightTex = null;

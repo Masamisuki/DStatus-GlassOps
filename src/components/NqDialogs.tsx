@@ -15,6 +15,8 @@ import {
   getSdk,
   RegionIcon,
   severityTone,
+  signalLatencyClass,
+  signalLossClass,
   useConfig,
   useResource,
   useStore
@@ -55,24 +57,18 @@ function healthBarColor(state: NetworkHealthBucket["state"]): string {
   }
 }
 
-/** 延迟读数语义着色：健康态保持克制中性主色，仅告警/严重/无响应触发语义彩 */
+/** 延迟读数着色：与首页统一五档 signal（≤60/100/160/200/>200ms），无响应玫红 */
 export function latencyTextClass(
-  severity: "ok" | "warn" | "critical" | "unknown" | undefined,
+  latencyMs: number | null | undefined,
   unresponsive?: boolean
 ): string {
   if (unresponsive) return "text-rose-600 dark:text-rose-400";
-  if (severity === "critical") return "text-rose-600 dark:text-rose-400";
-  if (severity === "warn") return "text-amber-600 dark:text-amber-400";
-  if (severity === "unknown" || !severity) return "text-zinc-400 dark:text-zinc-500";
-  return "text-zinc-900 dark:text-zinc-100";
+  return signalLatencyClass(latencyMs);
 }
 
-/** 丢包读数语义着色：0% 静默，轻度丢包灰，中重度亮琥珀/红 */
+/** 丢包读数着色：与首页统一五档 signal（≤1/3/6/9/>9%） */
 export function lossTextClass(lossPct: number | null | undefined): string {
-  if (lossPct === null || lossPct === undefined) return "text-zinc-400 dark:text-zinc-500";
-  if (lossPct >= 3) return "text-rose-600 dark:text-rose-400";
-  if (lossPct >= 1) return "text-amber-600 dark:text-amber-400";
-  return "text-zinc-400 dark:text-zinc-500";
+  return signalLossClass(lossPct);
 }
 
 /**
@@ -980,7 +976,7 @@ export function NqTargetModal({
                             <td className="px-2 py-2 font-mono">
                               <span
                                 className={`font-medium ${latencyTextClass(
-                                  item.reading.latencySeverity,
+                                  item.reading.latencyMs,
                                   isUnresp
                                 )}`}
                               >
@@ -1561,7 +1557,7 @@ export function NqNodeDrawer({
                         <div className="mt-1 flex items-baseline justify-between gap-1 font-mono">
                           <span
                             className={`font-semibold ${latencyTextClass(
-                              item.reading.latencySeverity,
+                              item.reading.latencyMs,
                               isUnresp
                             )}`}
                           >
@@ -1800,7 +1796,7 @@ export function NqNodeDrawer({
                           </td>
                           <td
                             className={`px-2 py-2 font-medium ${latencyTextClass(
-                              r.latencySeverity,
+                              r.latencyMs,
                               isUnresp
                             )}`}
                           >

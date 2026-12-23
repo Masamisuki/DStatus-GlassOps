@@ -12,10 +12,8 @@
     "pack": "dstatus theme pack"
   },
   "dependencies": {
-    "@types/three": "^0.187.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "three": "^0.187.0"
+    "react-dom": "^19.1.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.4",

@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Formatted, HomeQueryValue, OverviewValue, SortKey } from "../dstatus-theme";
+import type {
+  Formatted,
+  HomeQueryValue,
+  OverviewValue,
+  SortKey,
+  ThemeConfig
+} from "../dstatus-theme";
 import {
   DEFAULT_OVERVIEW_CARD_ORDER_TEXT,
   getSdk,
   MetricBar,
   NumCell,
   OVERVIEW_CARD_KEYS,
-  useConfig,
   useResource,
   useStore,
   useThemeSettings,
@@ -16,8 +21,9 @@ import { RegionFilterStrip, WorldMapPanel } from "./WorldMapPanel";
 
 interface SpeedSample {
   t: number;
-  inBps: number;
-  outBps: number;
+  /** 单向缺数为 null，走势断线显示，绝不按 0 画 */
+  inBps: number | null;
+  outBps: number | null;
 }
 
 /** 走势横轴固定 30 格，一次推送占一格：先从左往右画满，之后整体左移，线不会被反复拉伸 */
@@ -33,7 +39,11 @@ const trend = { samples: [] as SpeedSample[], ceiling: 0 };
 function recordSpeed(inBps: number | null, outBps: number | null) {
   if (inBps !== null || outBps !== null) {
     const now = Date.now();
-    const next = { t: now, inBps: Math.max(0, inBps ?? 0), outBps: Math.max(0, outBps ?? 0) };
+    const next: SpeedSample = {
+      t: now,
+      inBps: inBps === null ? null : Math.max(0, inBps),
+      outBps: outBps === null ? null : Math.max(0, outBps)
+    };
     const last = trend.samples[trend.samples.length - 1];
     if (last && now - last.t > TREND_GAP_MS) trend.samples.length = 0;
     if (last && now - last.t < 900) trend.samples[trend.samples.length - 1] = next;
@@ -42,7 +52,7 @@ function recordSpeed(inBps: number | null, outBps: number | null) {
 
     // 纵轴从 0 起、上下行共用一个量程；只在峰值顶破或回落到四成以下时换档，平稳时线不上下乱跳
     let peak = 0;
-    for (const s of trend.samples) peak = Math.max(peak, s.inBps, s.outBps);
+    for (const s of trend.samples) peak = Math.max(peak, s.inBps ?? 0, s.outBps ?? 0);
     if (peak > trend.ceiling || peak < trend.ceiling * 0.4) trend.ceiling = peak * 1.25;
   }
   return { samples: [...trend.samples], ceiling: trend.ceiling || 1 };
@@ -123,7 +133,7 @@ function TrendLine({
   hoverIdx,
   onHoverIdx
 }: {
-  values: number[];
+  values: Array<number | null>;
   ceiling: number;
   live: boolean;
   hoverIdx: number | null;
@@ -143,6 +153,7 @@ function TrendLine({
     n >= 2 ? ds.sparkline(padded, { width: TREND_W, height: TREND_H, min: 0, max: ceiling }) : "";
   const markIdx = hoverIdx !== null && hoverIdx < n ? hoverIdx : n - 1;
   const scrubbing = markIdx !== n - 1;
+  const markValue = markIdx >= 0 ? values[markIdx] : null;
 
   return (
     <div
@@ -183,7 +194,7 @@ function TrendLine({
             style={{ left: `${xPct(markIdx)}%` }}
           />
         )}
-        {line && (
+        {line && markValue !== null && (
           <span
             aria-hidden="true"
             className={`pointer-events-none absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white dark:ring-zinc-950 ${
@@ -193,7 +204,7 @@ function TrendLine({
                   ? "bg-emerald-500"
                   : "bg-zinc-400 dark:bg-zinc-600"
             }`}
-            style={{ left: `${xPct(markIdx)}%`, top: `${yPct(values[markIdx])}%` }}
+            style={{ left: `${xPct(markIdx)}%`, top: `${yPct(markValue)}%` }}
           />
         )}
       </div>
@@ -260,6 +271,8 @@ function SpeedTile({
  */
 export function HomeDashboard({
   ov,
+  cfg,
+  settings,
   query,
   hasActiveFilters,
   hoveredRegion,
@@ -268,6 +281,9 @@ export function HomeDashboard({
   onApplySort
 }: {
   ov: OverviewValue;
+  /** config / themeSettings 由 HomePage 订阅一次后下传，避免与父级重复订阅同一 store */
+  cfg: ThemeConfig;
+  settings: ReturnType<typeof useThemeSettings>;
   query: HomeQueryValue;
   hasActiveFilters: boolean;
   hoveredRegion: string | null;
@@ -277,8 +293,6 @@ export function HomeDashboard({
 }) {
   const ds = getSdk();
   const fm = ds.format;
-  const cfg = useConfig();
-  const settings = useThemeSettings();
   const conn = useStore(ds.connection);
   const features = useStore(ds.features);
   const nodesRes = useResource(ds.nodes);
@@ -340,9 +354,6 @@ export function HomeDashboard({
   );
   const showMapStage = mapVisible && (isTabletUp || !cfg.home.regionMap.hideMobile);
   const regionsVisible = Boolean(cfg.home.region.enabled && ov.regions.length > 0);
-  const showMapOrRegions = mapVisible || regionsVisible;
-
-  if (!showNodes && !showAssetSlot && !showMapOrRegions) return null;
 
   const assetData =
     showAssetSlot && assetRes.data && assetRes.data.coverage !== "empty" ? assetRes.data : null;
@@ -376,6 +387,10 @@ export function HomeDashboard({
   const expiredCount = ov.expiryCounts.expired;
   const within7dCount = ov.expiryCounts.within7d;
   const within30dCount = ov.expiryCounts.within30d;
+  // expiryCounts 是累积窗口（30 天含 7 天），expiringSoon 只含 7 天内未过期节点。
+  // 标题/副文案/弹窗统一按 已过期 / 7 天内 / 8–30 天 三段拆分，避免 8–30 天时
+  // 标题说「N 台 30 天内」、副文案却说「未来 30 天无到期」、弹窗为空的自相矛盾。
+  const within8to30Count = Math.max(0, within30dCount - within7dCount);
   const hasExpiryAlert = expiredCount > 0 || within7dCount > 0 || within30dCount > 0;
   const nextExpiry = ov.expiringSoon[0] ?? null;
 
@@ -442,35 +457,60 @@ export function HomeDashboard({
       </div>
     ) : null;
 
+  // 配额/今日流量口径：periodTraffic 只合计有正配额且可读节点，unreadableCount 为被排除台数；
+  // 全部不可读（nodeCount=0 且 readState 非 ok / 有不可读台数）绝不能伪装成「无配额」去显示累计流量。
+  // todayTraffic 部分可读时 nodeCount < total，须标注部分，不能当全站今日量。
+  const pt = ov.periodTraffic;
+  const quotaAllUnreadable =
+    pt.nodeCount === 0 && (pt.unreadableCount > 0 || pt.readState !== "ok");
+  const todayPartial = ov.total > 0 && ov.todayTraffic.nodeCount < ov.total;
+  const todayText =
+    ov.todayTraffic.used === null
+      ? ov.todayTraffic.readState === "error" || ov.todayTraffic.readState === "no-data"
+        ? "今日 —（读取失败）"
+        : "今日 —"
+      : `今日 ${fm.bytes(ov.todayTraffic.used).text}${
+          todayPartial ? `（部分 ${ov.todayTraffic.nodeCount}/${ov.total} 台）` : ""
+        }`;
+  const quotaPartialNote =
+    pt.unreadableCount > 0 ? `配额部分 · ${pt.unreadableCount} 台不可读` : "";
+
   const trafficTile = showNodes ? (
     <div className="min-w-0">
       <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-        <span className="truncate">
-          {ov.periodTraffic.nodeCount > 0
-            ? `配额流量 (${ov.periodTraffic.nodeCount} 台)`
-            : "全站累计流量"}
+        <span
+          className="truncate"
+          title={
+            pt.nodeCount > 0 || quotaAllUnreadable
+              ? `各节点账期可能不同${quotaPartialNote ? `；${quotaPartialNote}` : ""}`
+              : "仅在线节点、开机以来累计"
+          }
+        >
+          {pt.nodeCount > 0
+            ? `配额流量 (${pt.nodeCount} 台${pt.unreadableCount > 0 ? ` · ${pt.unreadableCount} 台不可读` : ""})`
+            : quotaAllUnreadable
+              ? "配额流量"
+              : "累计流量 · 在线开机"}
         </span>
-        {ov.periodTraffic.highUsageCount > 0 && (
+        {pt.highUsageCount > 0 && (
           <button
             type="button"
-            onClick={() => onApplySort(ov.periodTraffic.suggestedSort, "asc")}
+            onClick={() => onApplySort(pt.suggestedSort, "asc")}
             className="shrink-0 text-[10px] font-medium text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
           >
-            {ov.periodTraffic.highUsageCount} 台超 80%
+            {pt.highUsageCount} 台超 80%
           </button>
         )}
       </div>
-      {ov.periodTraffic.nodeCount > 0 ? (
+      {pt.nodeCount > 0 ? (
         <>
           <div className="mt-0.5 flex items-baseline gap-1 truncate text-[13px] tabular-nums">
             <strong className="font-semibold text-zinc-950 dark:text-zinc-50">
-              <NumCell value={fm.bytes(ov.periodTraffic.used)} align="left" />
+              <NumCell value={fm.bytes(pt.used)} align="left" />
             </strong>
-            {ov.periodTraffic.limit !== null && (
-              <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                / {fm.bytes(ov.periodTraffic.limit).text}
-              </span>
-            )}
+            <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+              / {pt.limit === null ? "—" : fm.bytes(pt.limit).text}
+            </span>
           </div>
           <div className="mt-1 flex items-center gap-2 text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500">
             {periodRatio !== null && (
@@ -485,16 +525,33 @@ export function HomeDashboard({
                 />
               </span>
             )}
-            <span className="truncate">今日 {fm.bytes(ov.todayTraffic.used).text}</span>
+            <span className="truncate" title={quotaPartialNote || undefined}>
+              {todayText}
+              {quotaPartialNote ? ` · ${quotaPartialNote}` : ""}
+            </span>
+          </div>
+        </>
+      ) : quotaAllUnreadable ? (
+        <>
+          <div className="mt-0.5 truncate text-[13px] font-semibold tabular-nums text-zinc-400 dark:text-zinc-500">
+            —
+          </div>
+          <div className="mt-0.5 truncate text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500">
+            {pt.readState === "loading" || pt.readState === "pending"
+              ? "配额读取中…"
+              : `配额读取失败${pt.unreadableCount > 0 ? ` · ${pt.unreadableCount} 台不可读` : ""}`}
+            {` · ${todayText}`}
           </div>
         </>
       ) : (
         <>
           <div className="mt-0.5 truncate text-[13px] font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
-            ↓ {fm.bytes(ov.traffic.in).text} · ↑ {fm.bytes(ov.traffic.out).text}
+            ↓ {ov.traffic.in === null ? "—" : fm.bytes(ov.traffic.in).text} · ↑{" "}
+            {ov.traffic.out === null ? "—" : fm.bytes(ov.traffic.out).text}
+            {(ov.traffic.in === null) !== (ov.traffic.out === null) ? "（部分缺数）" : ""}
           </div>
           <div className="mt-0.5 truncate text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500">
-            今日全站 {fm.bytes(ov.todayTraffic.used).text}
+            {todayText}
           </div>
         </>
       )}
@@ -505,7 +562,11 @@ export function HomeDashboard({
   // fm.money 的 num 形如「¥852.23」：拆出货币符号作小号前缀，数字与其它总览卡同规格大字
   const assetNumMatch = assetFmt?.num.match(/^([^0-9.\-]*)([\s\S]*)$/);
   const assetPrefix = assetNumMatch?.[1]?.trim() || undefined;
-  const assetNum = assetNumMatch?.[2] || assetFmt?.num || "—";
+  const assetNumRaw = assetNumMatch?.[2] || assetFmt?.num || "—";
+  // 剩余价值千分位：fm.money 若已带分隔符则原样保留，纯数字串才补分组
+  const assetNum = /^-?\d+(\.\d+)?$/.test(assetNumRaw)
+    ? assetNumRaw.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+    : assetNumRaw;
   const assetTile = showAssetSlot ? (
     <div className="min-w-0">
       <button
@@ -599,8 +660,10 @@ export function HomeDashboard({
             {within7dCount > 0 && (
               <span className="text-amber-600 dark:text-amber-400">{within7dCount} 台 7 天内</span>
             )}
-            {expiredCount === 0 && within7dCount === 0 && within30dCount > 0 && (
-              <span className="text-zinc-900 dark:text-zinc-100">{within30dCount} 台 30 天内</span>
+            {within8to30Count > 0 && (
+              <span className="text-zinc-900 dark:text-zinc-100">
+                {within8to30Count} 台 8–30 天内
+              </span>
             )}
             {!hasExpiryAlert && (
               <span className="font-normal text-zinc-400 dark:text-zinc-600">暂无临期</span>
@@ -611,9 +674,11 @@ export function HomeDashboard({
               ? `${nextExpiry.name} · ${
                   nextExpiry.daysLeft === 0 ? "今日" : `${nextExpiry.daysLeft} 天后`
                 }`
-              : expiredCount > 0
-                ? "点击筛选已过期节点"
-                : "未来 30 天无到期节点"}
+              : within8to30Count > 0
+                ? `最近一台在 8–30 天内到期${expiredCount > 0 ? `，另有 ${expiredCount} 台已过期` : ""}`
+                : expiredCount > 0
+                  ? "点击筛选已过期节点"
+                  : "未来 30 天无到期节点"}
           </div>
         </button>
 
@@ -623,23 +688,43 @@ export function HomeDashboard({
               popoverAnchor === "right" ? "right-0" : "left-0"
             }`}
           >
-            <div className="flex items-center justify-between text-xs font-medium text-zinc-800 dark:text-zinc-200">
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-zinc-800 dark:text-zinc-200">
               <span>近期到期节点</span>
-              {within7dCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setExpiryOpen(false);
-                    ds.homeQuery.set({ expiry: "within7d" });
-                    onApplySort("expiry", "asc");
-                  }}
-                  className="text-[11px] text-zinc-500 hover:text-zinc-950 dark:hover:text-zinc-100 cursor-pointer"
-                >
-                  筛选 7 天内 →
-                </button>
-              )}
+              <span className="flex shrink-0 items-center gap-2">
+                {within7dCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExpiryOpen(false);
+                      ds.homeQuery.set({ expiry: "within7d" });
+                      onApplySort("expiry", "asc");
+                    }}
+                    className="text-[11px] text-zinc-500 hover:text-zinc-950 dark:hover:text-zinc-100 cursor-pointer"
+                  >
+                    筛选 7 天内 →
+                  </button>
+                )}
+                {within8to30Count > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExpiryOpen(false);
+                      ds.homeQuery.set({ expiry: "within30d" });
+                      onApplySort("expiry", "asc");
+                    }}
+                    className="text-[11px] text-zinc-500 hover:text-zinc-950 dark:hover:text-zinc-100 cursor-pointer"
+                  >
+                    筛选 30 天内 →
+                  </button>
+                )}
+              </span>
             </div>
             <div className="mt-2 space-y-1 text-xs">
+              {ov.expiringSoon.length === 0 && within8to30Count > 0 && (
+                <div className="rounded-md px-2 py-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  7 天内无到期节点，{within8to30Count} 台在 8–30 天内到期，点击上方筛选查看。
+                </div>
+              )}
               {ov.expiringSoon.slice(0, 6).map((item) => (
                 <a
                   key={item.sid}
@@ -653,6 +738,16 @@ export function HomeDashboard({
                   </span>
                 </a>
               ))}
+              {ov.expiringSoon.length > 6 && (
+                <div className="px-2 py-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  另有 {ov.expiringSoon.length - 6} 台 7 天内到期，点击上方筛选查看。
+                </div>
+              )}
+              {within8to30Count > 0 && ov.expiringSoon.length > 0 && (
+                <div className="px-2 py-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  另有 {within8to30Count} 台在 8–30 天内到期。
+                </div>
+              )}
               {expiredCount > 0 && (
                 <button
                   type="button"
@@ -703,25 +798,31 @@ export function HomeDashboard({
     if (!cardOrder.includes(key)) cardOrder.push(key);
   }
 
-  // 内存 / 硬盘：与 Komari 原版一致，汇总全量节点的已用与总量（离线节点无读数不影响总量）
+  // 内存 / 硬盘：汇总全量节点的已用与总量。百分比与台数必须同口径：
+  // 只纳入 used 与 total 都读到的节点（单边缺数按 0 会把百分比算偏），
+  // 台数显示实际参与台数，部分缺数时标 N/总台数。
   const nodeList = nodesRes.data?.list ?? [];
   let memoryUsed = 0;
   let memoryTotal = 0;
+  let memoryCount = 0;
   let diskUsed = 0;
   let diskTotal = 0;
+  let diskCount = 0;
   for (const n of nodeList) {
-    if (n.memory) {
-      memoryUsed += n.memory.used ?? 0;
-      memoryTotal += n.memory.total ?? 0;
+    if (n.memory && n.memory.used !== null && n.memory.total !== null && n.memory.total > 0) {
+      memoryUsed += n.memory.used;
+      memoryTotal += n.memory.total;
+      memoryCount += 1;
     }
-    if (n.disk) {
-      diskUsed += n.disk.used ?? 0;
-      diskTotal += n.disk.total ?? 0;
+    if (n.disk && n.disk.used !== null && n.disk.total !== null && n.disk.total > 0) {
+      diskUsed += n.disk.used;
+      diskTotal += n.disk.total;
+      diskCount += 1;
     }
   }
 
-  const renderUsageTile = (label: string, used: number, total: number) => {
-    if (total <= 0) {
+  const renderUsageTile = (label: string, used: number, total: number, count: number) => {
+    if (total <= 0 || count === 0) {
       return (
         <div className="min-w-0">
           <div className={TILE_LABEL}>{label}</div>
@@ -732,7 +833,11 @@ export function HomeDashboard({
             />
           </div>
           <div className="mt-0.5 truncate text-[11px] text-zinc-400 dark:text-zinc-500">
-            暂无采样
+            {nodesRes.error && !nodesRes.data
+              ? "节点数据读取失败"
+              : nodesRes.phase === "loading" && !nodesRes.data
+                ? "读取中…"
+                : "暂无采样"}
           </div>
         </div>
       );
@@ -740,6 +845,7 @@ export function HomeDashboard({
     const usedFmt = fm.bytes(used);
     const totalFmt = fm.bytes(total);
     const pct = Math.round((used / total) * 100);
+    const partial = count < nodeList.length;
     return (
       <div className="min-w-0">
         <div className={TILE_LABEL}>{label}</div>
@@ -753,25 +859,35 @@ export function HomeDashboard({
             }}
           />
         </div>
-        <div className="mt-0.5 truncate text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500">
-          已用 {pct}% · {nodeList.length} 台
+        <div
+          className="mt-0.5 truncate text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500"
+          title={partial ? `仅 ${count}/${nodeList.length} 台读数完整，其余缺数未计入` : undefined}
+        >
+          已用 {pct}% · {partial ? `${count}/${nodeList.length} 台（部分）` : `${count} 台`}
         </div>
       </div>
     );
   };
 
+  // 累计流量口径：仅在线节点、开机以来累计（SDK OverviewValue.traffic）。
+  // 单向缺数时总和未知，显示 — 并标注部分缺数，绝不按 0 相加低估。
+  // 注：OverviewValue.traffic 不带 unitBase，聚合值只能用默认进位；
+  // 单节点累计已在卡片里传 node.traffic.unitBase。
+  const totalTrafficPartial = (ov.traffic.in === null) !== (ov.traffic.out === null);
   const totalTrafficValue =
-    ov.traffic.in === null && ov.traffic.out === null
+    ov.traffic.in === null || ov.traffic.out === null
       ? null
-      : (ov.traffic.in ?? 0) + (ov.traffic.out ?? 0);
+      : ov.traffic.in + ov.traffic.out;
   const totalTrafficTile = (
-    <div className="min-w-0">
-      <div className={TILE_LABEL}>累计流量</div>
+    <div className="min-w-0" title="仅在线节点、开机以来累计流量">
+      <div className={TILE_LABEL}>累计流量 · 在线开机</div>
       <div className="mt-0.5">
         <HeroNumber size="compact" value={fm.bytes(totalTrafficValue)} />
       </div>
       <div className="mt-0.5 truncate text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500">
-        ↑ {fm.bytes(ov.traffic.out).text} · ↓ {fm.bytes(ov.traffic.in).text}
+        ↑ {ov.traffic.out === null ? "—" : fm.bytes(ov.traffic.out).text} · ↓{" "}
+        {ov.traffic.in === null ? "—" : fm.bytes(ov.traffic.in).text}
+        {totalTrafficPartial ? "（部分缺数）" : ""}
       </div>
     </div>
   );
@@ -799,8 +915,8 @@ export function HomeDashboard({
   );
 
   const cardContent: Record<OverviewCardKey, ReactNode> = {
-    memory: renderUsageTile("内存用量", memoryUsed, memoryTotal),
-    disk: renderUsageTile("硬盘用量", diskUsed, diskTotal),
+    memory: renderUsageTile("内存用量", memoryUsed, memoryTotal, memoryCount),
+    disk: renderUsageTile("硬盘用量", diskUsed, diskTotal, diskCount),
     remainingValue: showAssetSlot ? assetTile : null,
     totalTraffic: totalTrafficTile,
     uploadSpeed: <SpeedTile kind="out" speed={ov.speed} live={isLive} />,

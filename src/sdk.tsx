@@ -27,12 +27,70 @@ const EMPTY_RESOURCE: Resource<never> = {
 
 const NOOP_SUBSCRIBE = () => () => undefined;
 
+/**
+ * 同一 Store 的订阅合并：全站大量组件各自 useConfig/useThemeSettings/useStore
+ * 订阅同一 configuration/route/connection 等 Store，若逐个直连 SDK 会在宿主侧
+ * 挂上几十个监听并重复触发。这里按 Store 引用只保留一条底层订阅，变化时
+ * 扇出给全部监听者；最后一个监听者离开时才真正取消底层订阅（释放宿主资源）。
+ * 注意 SDK subscribe 的首次回调是同步的：首个监听者加入时其 mounted 守卫
+ * 尚未置位（见 useStore），会被正确忽略；后加入者不触发底层订阅，
+ * useSyncExternalStore 订阅后会自行比对 getSnapshot，不会漏更新。
+ */
+const sharedStoreSubs = new WeakMap<
+  object,
+  { listeners: Set<() => void>; off: (() => void) | null; starting: boolean }
+>();
+
+function subscribeShared<T>(store: Store<T>, listener: () => void): () => void {
+  let entry = sharedStoreSubs.get(store);
+  if (!entry) {
+    entry = { listeners: new Set(), off: null, starting: false };
+    sharedStoreSubs.set(store, entry);
+  }
+  entry.listeners.add(listener);
+  if (!entry.off && !entry.starting) {
+    const current = entry;
+    current.starting = true;
+    try {
+      // 首次回调同步发生，期间可能有监听者重入加入/离开，starting 防重复订阅
+      current.off = store.subscribe(() => {
+        for (const l of [...current.listeners]) l();
+      });
+    } catch (err) {
+      current.listeners.delete(listener);
+      if (current.listeners.size === 0) sharedStoreSubs.delete(store);
+      throw err;
+    } finally {
+      current.starting = false;
+    }
+    if (current.listeners.size === 0) {
+      // 同步首回调期间监听者已全部离开：立即释放刚建好的底层订阅
+      sharedStoreSubs.delete(store);
+      const off = current.off;
+      current.off = null;
+      off?.();
+    }
+  }
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    entry.listeners.delete(listener);
+    if (entry.listeners.size === 0) {
+      sharedStoreSubs.delete(store);
+      const off = entry.off;
+      entry.off = null;
+      off?.();
+    }
+  };
+}
+
 /** 订阅任意 SDK Store，保持最小重渲染；路由视图过渡期间同步落画，确保新页快照准确 */
 export function useStore<T>(store: Store<T>): T {
   const subscribe = useCallback(
     (notify: () => void) => {
       let mounted = false;
-      const off = store.subscribe(() => {
+      const off = subscribeShared(store, () => {
         if (!mounted) return;
         if (
           store === getSdk().router.route &&
@@ -66,7 +124,8 @@ export function useOptionalResource<T>(
   store: ResourceStore<T> | null
 ): (Resource<T> & { refresh: () => Promise<Resource<T>> }) | null {
   const subscribe = useCallback(
-    (notify: () => void) => (store ? store.subscribe(() => notify()) : NOOP_SUBSCRIBE()),
+    (notify: () => void) =>
+      store ? subscribeShared(store, () => notify()) : NOOP_SUBSCRIBE(),
     [store]
   );
   const get = useCallback(
@@ -162,9 +221,44 @@ export function useConfig() {
   return cfg.data ?? getSdk().config;
 }
 
+/** 默认随机壁纸（第三方服务）：仅在站长显式开启 backgroundEnabled 且未填地址时才请求 */
+export const DEFAULT_BACKGROUND_URL = "https://t.alcy.cc/ycy";
+
+/**
+ * 背景图 URL 安全校验：只允许 https:// 或 data:image/。
+ * 拒绝 http/javascript:/data:text 等协议，以及含空白、引号、反斜杠、尖括号、
+ * 控制字符的地址（防 CSS url("...") 注入与协议混淆）。
+ */
+export function isSafeBackgroundUrl(value: string): boolean {
+  if (!value || /[\s"'\\<>\u0000-\u001f\u007f]/.test(value)) return false;
+  if (/^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|x-icon|svg\+xml)[;,]/i.test(value)) {
+    return true;
+  }
+  if (!/^https:\/\//i.test(value)) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 解析背景图设置：留空回退默认随机壁纸；填了合法地址用填写值；
+ * 填了非法地址返回空串（App 据此回退渐变背景，不静默改投第三方默认图，
+ * 避免访客在站长不知情时被发往 t.alcy.cc）。
+ */
+function resolveBackgroundUrl(raw: unknown): string {
+  if (typeof raw !== "string" || !raw.trim()) return DEFAULT_BACKGROUND_URL;
+  const trimmed = raw.trim();
+  return isSafeBackgroundUrl(trimmed) ? trimmed : "";
+}
+
 /** 解析手动价格设置：每条「节点名=显示文本」，分号（中英文）或换行分隔；显示文本原样保留 */
 function parsePriceOverrides(raw: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
+  // 无原型对象：节点名恰为 toString/constructor/__proto__ 时，
+  // 普通对象查表会拿到继承的函数/对象被当价格文本渲染而崩溃，这里查不到就是 undefined
+  const out: Record<string, string> = Object.create(null);
   if (typeof raw !== "string") return out;
   for (const part of raw.split(/[;；\n\r]+/)) {
     const eq = part.indexOf("=");
@@ -188,21 +282,18 @@ export function useThemeSettings(): ThemeUserSettings {
     const blurNum = typeof raw.glassBlur === "number" ? raw.glassBlur : 14;
     return {
       glassPreset,
+      // accentColor 默认空 = 跟随玻璃预设；只有站长填了合法十六进制色才覆盖预设
       accentColor:
-        typeof raw.accentColor === "string" && /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(raw.accentColor)
-          ? raw.accentColor
+        typeof raw.accentColor === "string" &&
+        /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(raw.accentColor.trim())
+          ? raw.accentColor.trim()
           : GLASS_ACCENT[glassPreset],
       glassBlur: Math.max(0, Math.min(28, Math.round(blurNum))),
       glassBackground: raw.glassBackground !== false,
-      backgroundEnabled: raw.backgroundEnabled !== false,
-      backgroundLight:
-        typeof raw.backgroundLight === "string" && raw.backgroundLight.trim()
-          ? raw.backgroundLight.trim()
-          : "https://t.alcy.cc/ycy",
-      backgroundDark:
-        typeof raw.backgroundDark === "string" && raw.backgroundDark.trim()
-          ? raw.backgroundDark.trim()
-          : "https://t.alcy.cc/ycy",
+      // 默认关闭自定义背景：开启意味着访客浏览器向第三方图床发请求（泄露 IP/来源），必须站长显式开启
+      backgroundEnabled: raw.backgroundEnabled === true,
+      backgroundLight: resolveBackgroundUrl(raw.backgroundLight),
+      backgroundDark: resolveBackgroundUrl(raw.backgroundDark),
       reducedMotion: raw.reducedMotion === true,
       cardSize:
         raw.cardSize === "compact" || raw.cardSize === "comfortable" || raw.cardSize === "large"
@@ -376,6 +467,56 @@ export function severityTone(
         text: "text-zinc-500 dark:text-zinc-400"
       };
   }
+}
+
+/**
+ * 延迟/丢包五档 signal 分档（与首页一致，全站统一口径）：
+ * 延迟 ≤60/100/160/200/>200 ms，丢包 ≤1/3/6/9/>9 %，档位 1 最好、5 最差。
+ * 无数据（null/undefined/NaN）返回 null，调用方按中性灰处理；
+ * 「无响应」不是数值档位，仍由调用方单独用玫红提示。
+ */
+export function signalLatencyTier(ms: number | null | undefined): 1 | 2 | 3 | 4 | 5 | null {
+  if (typeof ms !== "number" || !Number.isFinite(ms)) return null;
+  if (ms <= 60) return 1;
+  if (ms <= 100) return 2;
+  if (ms <= 160) return 3;
+  if (ms <= 200) return 4;
+  return 5;
+}
+
+export function signalLossTier(lossPct: number | null | undefined): 1 | 2 | 3 | 4 | 5 | null {
+  if (typeof lossPct !== "number" || !Number.isFinite(lossPct)) return null;
+  if (lossPct <= 1) return 1;
+  if (lossPct <= 3) return 2;
+  if (lossPct <= 6) return 3;
+  if (lossPct <= 9) return 4;
+  return 5;
+}
+
+// 字面量类名表（Tailwind 扫描不到模板拼接的类名，必须整串出现）
+const SIGNAL_TEXT_CLASS: Record<1 | 2 | 3 | 4 | 5, string> = {
+  1: "text-[var(--signal-1)]",
+  2: "text-[var(--signal-2)]",
+  3: "text-[var(--signal-3)]",
+  4: "text-[var(--signal-4)]",
+  5: "text-[var(--signal-5)]"
+};
+
+/** 延迟数值文字五档色类（无数据中性灰） */
+export function signalLatencyClass(ms: number | null | undefined): string {
+  const tier = signalLatencyTier(ms);
+  return tier ? SIGNAL_TEXT_CLASS[tier] : "text-zinc-400 dark:text-zinc-500";
+}
+
+/** 丢包数值文字五档色类（无数据中性灰） */
+export function signalLossClass(lossPct: number | null | undefined): string {
+  const tier = signalLossTier(lossPct);
+  return tier ? SIGNAL_TEXT_CLASS[tier] : "text-zinc-400 dark:text-zinc-500";
+}
+
+/** 五档色值（色块/状态点等 backgroundColor 用），无数据返回 null */
+export function signalTierColor(tier: 1 | 2 | 3 | 4 | 5 | null): string | null {
+  return tier ? `var(--signal-${tier})` : null;
 }
 
 /** 校验并应用真实标签配色，保持浅深色模式均清晰易读 */

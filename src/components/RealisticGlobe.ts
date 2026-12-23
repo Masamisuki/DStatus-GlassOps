@@ -4,7 +4,7 @@
  * - 离屏分辨率自动跟随实际设备像素（1:1 不放大），双线性采样纹理
  * - 昼夜由真实太阳直射点（每 60 秒刷新）驱动：
  *   白昼地形 / 月光夜面地形 / 城市灯光 + 闪烁 / 晨昏线 / 大气辉光外晕
- * - 投影数学与 GlobeSurface 一致，标记/飞线/交互自动对齐
+ * - 投影数学与标记/飞线/交互一致，自动对齐
  */
 import dayUrl from "../assets/earth/earth-blue-marble.webp";
 import nightUrl from "../assets/earth/earth-night.webp";
@@ -37,9 +37,18 @@ export function toUnit(lon: number, lat: number): [number, number, number] {
 
 interface Tex { data: Uint8ClampedArray; w: number; h: number; }
 
-function loadImageData(url: string): Promise<Tex | null> {
+function loadImageDataOnce(url: string): Promise<Tex | null> {
   return new Promise((resolve) => {
     const img = new Image();
+    let settled = false;
+    const done = (tex: Tex | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(tex);
+    };
+    // 图片请求挂死时按失败处理，交给上层重试/占位，不永久空白
+    const timer = window.setTimeout(() => done(null), 10_000);
     img.onload = () => {
       try {
         const c = document.createElement("canvas");
@@ -47,12 +56,26 @@ function loadImageData(url: string): Promise<Tex | null> {
         c.height = img.naturalHeight;
         const ctx = c.getContext("2d", { willReadFrequently: true })!;
         ctx.drawImage(img, 0, 0);
-        resolve({ data: ctx.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height });
-      } catch { resolve(null); }
+        done({ data: ctx.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height });
+      } catch { done(null); }
     };
-    img.onerror = () => resolve(null);
+    img.onerror = () => done(null);
     img.src = url;
   });
+}
+
+/** 纹理加载失败重试（退避 + cache-bust）；全部失败返回 null，由调用方占位并定期再试 */
+async function loadImageData(url: string): Promise<Tex | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const src =
+      attempt === 0 || url.startsWith("data:") || url.startsWith("blob:")
+        ? url
+        : `${url}${url.includes("?") ? "&" : "?"}retry=${attempt}`;
+    const tex = await loadImageDataOnce(src);
+    if (tex) return tex;
+    if (attempt < 2) await new Promise((r) => window.setTimeout(r, 400 * (attempt + 1)));
+  }
+  return null;
 }
 
 const DEG = Math.PI / 180;
@@ -187,12 +210,17 @@ function buildLut(lat0: number, off: number): Lut {
 export function createGlobeSurface(
   canvas: HTMLCanvasElement,
   _dots: Dot[],
-  _software: boolean,
-  onReady?: () => void
+  software: boolean,
+  onReady?: () => void,
+  /** WebGL 上下文丢失/纹理全失败时回调：调用方应以 software=true 在新画布上重建（真回退 Canvas 2D） */
+  onFail?: () => void
 ): Surface | null {
-  // 优先使用 WebGL 原生渲染（与 komari 着色器一致）；不可用时回退 Canvas 2D
-  const glSurface = createWebGLGlobeSurface(canvas, onReady);
-  if (glSurface) return glSurface;
+  if (!software) {
+    // 优先 WebGL 原生渲染（与 komari 着色器一致）。创建失败返回 null 而不在同一画布硬切 2D：
+    // 画布可能已绑定 WebGL 上下文，getContext("2d") 会返回 null 导致永久空白；
+    // 调用方收到 null 后翻 software 并换新画布重建。
+    return createWebGLGlobeSurface(canvas, onReady, onFail);
+  }
   let off = 0;
   let offCanvas: HTMLCanvasElement | null = null;
   let octx: CanvasRenderingContext2D | null = null;
@@ -207,7 +235,6 @@ export function createGlobeSurface(
   let lastKey = "";
   let lastView: View | null = null;
   let lastPalette: Palette | null = null;
-  let readyNotified = false;
 
   // 真实太阳方向：初始计算一次，每 60 秒刷新（与 komari 一致）
   let sun = sunVector();
@@ -218,13 +245,22 @@ export function createGlobeSurface(
     lastKey = "";
   }, 60_000);
 
-  Promise.all([loadImageData(dayUrl), loadImageData(nightUrl)]).then(([d, n]) => {
-    if (disposed) return;
-    dayTex = d;
-    nightTex = n;
-    dirty = true;
-    if (!readyNotified) { readyNotified = true; onReady?.(); }
-  });
+  let retryTimer = 0;
+  const loadTextures = () => {
+    Promise.all([loadImageData(dayUrl), loadImageData(nightUrl)]).then(([d, n]) => {
+      if (disposed) return;
+      // 一张失败用另一张顶替；两张都失败保留占位球并定期再试，不永久空白
+      dayTex = d ?? n;
+      nightTex = n ?? d;
+      dirty = true;
+      lastKey = "";
+      if (!dayTex || !nightTex) {
+        retryTimer = window.setTimeout(loadTextures, 20_000);
+      }
+      onReady?.();
+    });
+  };
+  loadTextures();
 
   function ensureBuffers(size: number) {
     if (off === size && offCanvas) return;
@@ -457,7 +493,47 @@ export function createGlobeSurface(
         canvas.style.left = `${cx - cssHalf}px`;
         canvas.style.top = `${cy - cssHalf}px`;
       }
-      if (!dayTex || !nightTex || (key === lastKey && palette === lastPalette && !dirty)) {
+      if (!dayTex || !nightTex) {
+        // 纹理加载中/失败：画占位球（渐变 + 大气圈），不留空白；纹理到达后 onReady 触发重绘
+        if (key !== lastKey || dirty) {
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            const size = canvas.width;
+            const c = size / 2;
+            const radius = c / HALO;
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.clearRect(0, 0, size, size);
+            const glow = ctx.createRadialGradient(c, c, radius * 0.92, c, c, c);
+            glow.addColorStop(0, dark ? "rgba(96,165,250,0.28)" : "rgba(37,137,216,0.22)");
+            glow.addColorStop(1, "rgba(96,165,250,0)");
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(c, c, c, 0, Math.PI * 2);
+            ctx.fill();
+            const body = ctx.createRadialGradient(
+              c - radius * 0.35, c - radius * 0.35, radius * 0.1, c, c, radius
+            );
+            if (dark) {
+              body.addColorStop(0, "#2b4a6f");
+              body.addColorStop(0.7, "#16283f");
+              body.addColorStop(1, "#0b1626");
+            } else {
+              body.addColorStop(0, "#bcd9f2");
+              body.addColorStop(0.7, "#7fb2dd");
+              body.addColorStop(1, "#4a84b8");
+            }
+            ctx.fillStyle = body;
+            ctx.beginPath();
+            ctx.arc(c, c, radius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          lastKey = key;
+          dirty = false;
+        }
+        lastView = view;
+        return;
+      }
+      if (key === lastKey && palette === lastPalette && !dirty) {
         lastView = view;
         return;
       }
@@ -478,6 +554,7 @@ export function createGlobeSurface(
     destroy() {
       disposed = true;
       window.clearInterval(solarTimer);
+      window.clearTimeout(retryTimer);
       dayTex = null;
       nightTex = null;
       offCanvas = null;

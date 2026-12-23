@@ -21,6 +21,8 @@ import {
   RegionIcon,
   ResourceBanner,
   severityTone,
+  signalLatencyClass,
+  signalLossClass,
   TagPill,
   useConfig,
   useOptionalResource,
@@ -347,7 +349,7 @@ function OverviewTab({
         </div>
       </section>
 
-      {/* 2. 紧凑三网速览条（首帧预留定高槽位消零 CLS，健康态中性克制，异常态才着色） */}
+      {/* 2. 紧凑三网速览条（首帧预留定高槽位消零 CLS，延迟/丢包五档 signal 着色） */}
       {cfg.home.networkHasTargets && (netRes?.phase === "loading" || isps.length > 0) && (
         <section className="flex min-h-[40px] flex-wrap items-center justify-between gap-x-4 gap-y-2 border-y border-zinc-200/75 dark:border-zinc-800/80 py-2.5 px-1 text-xs">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
@@ -363,19 +365,12 @@ function OverviewTab({
                 isp.targetCount === 0 &&
                 isp.state !== "loading" &&
                 isp.state !== "refresh-failed";
-              const latWarn =
-                isp.latencySeverity === "warn" || isp.latencySeverity === "critical";
-              const lossWarn =
-                isp.lossSeverity === "warn" ||
-                isp.lossSeverity === "critical" ||
-                (isp.lossPct ?? 0) >= 1;
+              // 延迟/丢包统一首页五档 signal 分档（无响应玫红、未配置中性灰）
               const latCls = isp.unresponsive
                 ? "text-rose-600 dark:text-rose-400 font-medium"
-                : latWarn
-                  ? `${severityTone(isp.latencySeverity).text} font-medium`
-                  : notConfigured
-                    ? "text-zinc-400 dark:text-zinc-500"
-                    : "text-zinc-900 dark:text-zinc-100 font-medium";
+                : notConfigured
+                  ? "text-zinc-400 dark:text-zinc-500"
+                  : `${signalLatencyClass(isp.latencyMs)} font-medium`;
               return (
                 <span key={isp.code} className="inline-flex items-center gap-1.5 tabular-nums">
                   <span className="text-zinc-500 dark:text-zinc-400">{isp.isp}</span>
@@ -399,13 +394,7 @@ function OverviewTab({
                     typeof isp.lossPct === "number" &&
                     isp.lossPct > 0 && (
                       <span
-                        className={`font-mono text-[11px] ${
-                          isp.lossPct >= 3 || isp.lossSeverity === "critical"
-                            ? "text-rose-600 dark:text-rose-400"
-                            : lossWarn
-                              ? "text-amber-600 dark:text-amber-400"
-                              : "text-zinc-400 dark:text-zinc-500"
-                        }`}
+                        className={`font-mono text-[11px] ${signalLossClass(isp.lossPct)}`}
                       >
                         丢包 {fm.loss(isp.lossPct).text}
                       </span>
@@ -1277,7 +1266,9 @@ function NodeNetworkTab({
             <section className="grid grid-cols-2 gap-3 sm:grid-cols-5">
               <div className="ds-surface rounded-xl border p-3">
                 <span className="text-[11px] text-zinc-500">平均延迟</span>
-                <div className="mt-1 text-lg font-semibold">
+                <div
+                  className={`mt-1 text-lg font-semibold ${signalLatencyClass(data.summary.latencyMs)}`}
+                >
                   <NumCell value={fm.latency(data.summary.latencyMs)} align="left" />
                 </div>
               </div>
@@ -1288,10 +1279,18 @@ function NodeNetworkTab({
                     {fm.count(data.summary.percentiles.count).text} 样本
                   </span>
                 </div>
-                <div className="mt-1.5 font-mono text-xs font-medium text-zinc-800 dark:text-zinc-200 tabular-nums">
-                  {fm.latency(data.summary.percentiles.p50).text} /{" "}
-                  {fm.latency(data.summary.percentiles.p95).text} /{" "}
-                  {fm.latency(data.summary.percentiles.p99).text}
+                <div className="mt-1.5 font-mono text-xs font-medium tabular-nums">
+                  <span className={signalLatencyClass(data.summary.percentiles.p50)}>
+                    {fm.latency(data.summary.percentiles.p50).text}
+                  </span>{" "}
+                  /{" "}
+                  <span className={signalLatencyClass(data.summary.percentiles.p95)}>
+                    {fm.latency(data.summary.percentiles.p95).text}
+                  </span>{" "}
+                  /{" "}
+                  <span className={signalLatencyClass(data.summary.percentiles.p99)}>
+                    {fm.latency(data.summary.percentiles.p99).text}
+                  </span>
                 </div>
               </div>
               <div className="ds-surface rounded-xl border p-3">
@@ -1303,13 +1302,7 @@ function NodeNetworkTab({
               <div className="ds-surface rounded-xl border p-3">
                 <span className="text-[11px] text-zinc-500">丢包率</span>
                 <div
-                  className={`mt-1 text-lg font-semibold ${
-                    (data.summary.lossPct ?? 0) >= 3
-                      ? "text-rose-600 dark:text-rose-400"
-                      : (data.summary.lossPct ?? 0) >= 1
-                        ? "text-amber-600 dark:text-amber-400"
-                        : ""
-                  }`}
+                  className={`mt-1 text-lg font-semibold ${signalLossClass(data.summary.lossPct)}`}
                 >
                   <NumCell value={fm.loss(data.summary.lossPct)} align="left" />
                 </div>
@@ -1440,7 +1433,7 @@ function NodeNetworkTab({
                                         className={`block ${
                                           item.state === "unresponsive"
                                             ? "text-rose-600 dark:text-rose-400"
-                                            : ""
+                                            : signalLatencyClass(item.summary.latencyMs)
                                         }`}
                                       >
                                         {item.state === "unresponsive"
@@ -1449,11 +1442,7 @@ function NodeNetworkTab({
                                       </span>
                                       {lossPct > 0 && (
                                         <span
-                                          className={`block text-[10px] ${
-                                            lossPct >= 3
-                                              ? "text-rose-600 dark:text-rose-400"
-                                              : "text-amber-600 dark:text-amber-400"
-                                          }`}
+                                          className={`block text-[10px] ${signalLossClass(lossPct)}`}
                                         >
                                           丢 {fm.loss(lossPct).text}
                                         </span>
@@ -1619,8 +1608,6 @@ function NodeNetworkTab({
               {cardTargets.map((item) => {
                 const checked = compareIds.includes(item.target.id);
                 const disableAdd = !checked && compareIds.length >= 3;
-                const lossWarn = (item.summary.lossPct ?? 0) >= 1;
-                const lossCrit = (item.summary.lossPct ?? 0) >= 3;
                 return (
                   <div
                     key={item.target.id}
@@ -1680,20 +1667,18 @@ function NodeNetworkTab({
                         <span className="font-sans text-zinc-400 dark:text-zinc-500">无数据</span>
                       ) : (
                         <>
-                          <span>均 {fm.latency(item.summary.latencyMs).text}</span>
+                          <span className={signalLatencyClass(item.summary.latencyMs)}>
+                            均 {fm.latency(item.summary.latencyMs).text}
+                          </span>
                           <span>抖动 {fm.latency(item.summary.jitterMs).text}</span>
                           <span
-                            className={
-                              lossCrit
-                                ? "text-rose-600 dark:text-rose-400 font-medium"
-                                : lossWarn
-                                  ? "text-amber-600 dark:text-amber-400 font-medium"
-                                  : ""
-                            }
+                            className={`${signalLossClass(item.summary.lossPct)} font-medium`}
                           >
                             丢包 {fm.loss(item.summary.lossPct).text}
                           </span>
-                          <span>P95 {fm.latency(item.summary.percentiles.p95).text}</span>
+                          <span className={signalLatencyClass(item.summary.percentiles.p95)}>
+                            P95 {fm.latency(item.summary.percentiles.p95).text}
+                          </span>
                         </>
                       )}
                     </div>

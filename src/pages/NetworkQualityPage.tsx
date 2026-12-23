@@ -9,14 +9,17 @@ import {
   NumCell,
   RegionIcon,
   ResourceBanner,
+  signalLatencyClass,
+  signalLatencyTier,
+  signalLossClass,
+  signalLossTier,
+  signalTierColor,
   useConfig,
   useOptionalResource,
   useResource,
   useStore
 } from "../sdk";
 import {
-  latencyTextClass,
-  lossTextClass,
   NQ_RANGES,
   NqCompareModal,
   NqHealthBar,
@@ -28,7 +31,7 @@ import {
  * 网络质量看板（商业级零顶歪架构）：
  * - 极简开放式顶栏（不堆砌冗余全网大柱条或无用播放键；历史回看直接内化在每行 24 段走势条，悬停全表联动、点击锁定）
  * - 单行无框控制条（对比按钮常驻定宽零顶歪；`/` 快捷键直达搜索）
- * - 主矩阵表：24 段走势与多线路微点以克制绿/琥珀/玫红/淡灰一眼区分线路健康度；健康延迟中性色、丢包/无响应一眼跳出；锁死双行等高；手机端自动切无截断卡片
+ * - 主矩阵表：延迟/丢包数值与多线路微点统一首页五档 signal 分档（延迟 ≤60/100/160/200、丢包 ≤1/3/6/9），无响应玫红一眼跳出；锁死双行等高；手机端自动切无截断卡片
  * - 多节点对比 / 单线路排名 / 节点抽屉全部走浮层或侧滑抽屉，绝不把主表向下顶砸
  */
 export function NetworkQualityPage() {
@@ -738,15 +741,16 @@ export function NetworkQualityPage() {
                           <span className="block truncate text-[10px] text-zinc-400">{col.name}</span>
                           <div className="mt-0.5 flex items-baseline gap-1 font-mono">
                             <span
-                              className={`font-medium ${latencyTextClass(
-                                r?.latencySeverity,
+                              className={`font-medium ${
                                 isUnresp
-                              )}`}
+                                  ? "text-rose-600 dark:text-rose-400"
+                                  : signalLatencyClass(r?.latencyMs)
+                              }`}
                             >
                               {isUnresp ? "无响应" : fm.latency(r?.latencyMs).text}
                             </span>
                             {r && !isUnresp && r.lossPct !== null && r.lossPct > 0 && (
-                              <span className={`text-[10px] ${lossTextClass(r.lossPct)}`}>
+                              <span className={`text-[10px] ${signalLossClass(r.lossPct)}`}>
                                 {fm.loss(r.lossPct).text}
                               </span>
                             )}
@@ -871,10 +875,11 @@ export function NetworkQualityPage() {
                             <td key={col.id} className="px-2 py-2.5 font-mono">
                               <div className="leading-tight">
                                 <div
-                                  className={`font-medium ${latencyTextClass(
-                                    r?.latencySeverity,
+                                  className={`font-medium ${
                                     isUnresp
-                                  )}`}
+                                      ? "text-rose-600 dark:text-rose-400"
+                                      : signalLatencyClass(r?.latencyMs)
+                                  }`}
                                 >
                                   {isUnresp ? (
                                     "无响应"
@@ -889,25 +894,37 @@ export function NetworkQualityPage() {
                                     <span className="inline-flex items-center gap-0.5" aria-hidden="true">
                                       {col.targetIds.slice(0, 5).map((tid) => {
                                         const mr = node.readings[tid];
-                                        const dotCls =
-                                          mr?.state === "unresponsive" || (mr?.lossPct ?? 0) >= 3
-                                            ? "bg-rose-500"
-                                            : (mr?.lossPct ?? 0) >= 1 || mr?.latencySeverity === "warn"
-                                              ? "bg-amber-400"
-                                              : mr && mr.latencyMs !== null
-                                                ? "bg-emerald-500/80"
-                                                : "bg-zinc-300 dark:bg-zinc-700";
+                                        // 成员微点取延迟/丢包五档中较差的一档，与数值同口径
+                                        const tier = Math.max(
+                                          signalLatencyTier(mr?.latencyMs) ?? 0,
+                                          signalLossTier(mr?.lossPct) ?? 0
+                                        ) as 0 | 1 | 2 | 3 | 4 | 5;
+                                        const dotColor =
+                                          mr?.state === "unresponsive"
+                                            ? null
+                                            : signalTierColor(tier === 0 ? null : tier);
                                         return (
                                           <span
                                             key={tid}
-                                            className={`h-1.5 w-1.5 rounded-full ${dotCls}`}
+                                            className={`h-1.5 w-1.5 rounded-full ${
+                                              mr?.state === "unresponsive"
+                                                ? "bg-rose-500"
+                                                : dotColor
+                                                  ? ""
+                                                  : "bg-zinc-300 dark:bg-zinc-700"
+                                            }`}
+                                            style={
+                                              dotColor
+                                                ? { backgroundColor: dotColor }
+                                                : undefined
+                                            }
                                           />
                                         );
                                       })}
                                     </span>
                                   )}
                                   {hasLoss ? (
-                                    <span className={lossTextClass(r?.lossPct)}>
+                                    <span className={signalLossClass(r?.lossPct)}>
                                       {fm.loss(r?.lossPct).text}
                                     </span>
                                   ) : (
