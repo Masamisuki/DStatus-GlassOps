@@ -887,7 +887,7 @@ export function HomeDashboard({
           /* 对齐原版：左 6 列卡片 + 地区快筛（自上而下），右 6 列大地球（≥1800px 为 5/7）。
              桌面端卡片与地球顶部对齐，地球向下延伸并被下方节点列表自然覆盖，页面不再上下留白 */
           <div className="grid grid-cols-12 gap-x-2 gap-y-3 lg:items-start">
-            <div className={`relative z-10 order-2 col-span-12 min-w-0 lg:order-1 lg:col-span-6 min-[1800px]:col-span-5 ${mapView === "3d" ? "-mt-12 sm:-mt-24 lg:mt-0" : ""}`}>
+            <div className={`relative z-10 order-2 col-span-12 min-w-0 lg:order-1 lg:col-span-6 min-[1800px]:col-span-5 ${mapView === "3d" ? "-mt-16 sm:-mt-40 lg:mt-0" : ""}`}>
               {cardsGrid}
               {regionStrip && <div className="mt-2 flex w-full">{regionStrip}</div>}
             </div>
