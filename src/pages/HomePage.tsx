@@ -150,12 +150,8 @@ const NodeCard = memo(function NodeCard({
   const homeMemory = useStore(ds.preferences.homeMemory);
   const [tagsExpanded, setTagsExpanded] = useState(false);
 
-  const tone = severityTone(node.health.level);
-    const healthTitle = `${fm.state("health", node.health.level).text}${
-      node.health.reasons.length
-        ? `：${node.health.reasons.map((r) => fm.healthReason(r).text).join("、")}`
-        : ""
-    }`;
+  const tone = severityTone(node.online ? "ok" : "offline");
+const healthTitle = node.online ? "在线" : "离线";
   const canDetail = node.detailAvailability === "ok" && cfg.pages.includes("node");
   const href = canDetail ? ds.router.href("node", { sid: node.sid }) : undefined;
   const showRoutes = cfg.home.ispRouteEnabled !== false && settings.showIspRoutes;
@@ -1553,12 +1549,8 @@ export function HomePage() {
             >
               {nodes.map((node) => {
                 const net = netMap[node.sid];
-                const tone = severityTone(node.health.level);
-    const healthTitle = `${fm.state("health", node.health.level).text}${
-      node.health.reasons.length
-        ? `：${node.health.reasons.map((r) => fm.healthReason(r).text).join("、")}`
-        : ""
-    }`;
+                const tone = severityTone(node.online ? "ok" : "offline");
+const healthTitle = node.online ? "在线" : "离线";
                 const canDetail = node.detailAvailability === "ok" && cfg.pages.includes("node");
                 const fullest = node.fullestDisk?.percent ?? node.disk?.usage ?? null;
                 const fullestSeverity =

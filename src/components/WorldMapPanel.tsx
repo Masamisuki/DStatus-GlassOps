@@ -2,7 +2,7 @@ import { createGlobeSurface, toUnit, type Surface } from "./RealisticGlobe";
 import { GlobeMotion } from "./GlobeMotion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LazyModules, MapOutline, RegionSummary } from "../dstatus-theme";
-import { getSdk, RegionIcon, useConfig, useStore } from "../sdk";
+import { getSdk, RegionIcon, useConfig, useResource, useStore } from "../sdk";
 
 type MapMod = LazyModules["map"];
 
@@ -16,6 +16,9 @@ interface HitMarker {
   region: RegionSummary;
   label: string;
   code: string;
+  /** 节点 sid（地区回退标记时为地区代码），国旗 DOM 节点按它复用 */
+  sid: string;
+  online: boolean;
   x: number;
   y: number;
   z: number;
@@ -185,10 +188,8 @@ function readGlobePalette(): GlobePalette {
   };
 }
 
-function regionDotColor(health: RegionSummary["health"]): string {
-  if (health === "down") return "#f43f5e";
-  if (health === "partial") return "#f59e0b";
-  return "#10b981";
+function markerDotColor(online: boolean): string {
+  return online ? "#10b981" : "#a1a1aa";
 }
 
 function regionCountText(r: RegionSummary): string {
@@ -279,6 +280,7 @@ function drawArcTrackAndPulse(
  * （只画出左上角局部），改由 <img> + object-fit: cover 叠加在画布上方，任何浏览器都清晰且裁切正确。
  */
 interface FlagPlacement {
+  key: string;
   region: RegionSummary;
   x: number;
   y: number;
@@ -335,7 +337,7 @@ function drawMarkersAndLabels(
   const beam = palette.arcBeam; // 青绿强调色，随玻璃预设变化
   ordered.forEach((m, idx) => {
     const active = hoveredRegion === m.code || selectedRegions.includes(m.code);
-    const c = regionDotColor(m.region.health);
+    const c = markerDotColor(m.online);
 
     // 两层错相涟漪，模拟 komari globe.gl 的 ring 扩散
     if (animated) {
@@ -392,18 +394,27 @@ function drawMarkersAndLabels(
     let left = Math.max(4, Math.min(right - fw, m.x - fw / 2));
     let top = m.y - fh - 7;
     if (top < 4) top = m.y + 12;
-    const box = { x1: left, x2: left + fw, y1: top, y2: top + fh };
-    if (labelBoxHits(box)) {
+    // 同城多台国旗互相避让：依次试上方/下方/右侧/左侧，实在放不下才跳过
+    const slots: Array<[number, number]> = [
+      [left, top],
+      [left, m.y + 12],
+      [Math.max(4, Math.min(right - fw, m.x + 10)), Math.max(4, Math.min(h - fh - 4, m.y - fh / 2))],
+      [Math.max(4, Math.min(right - fw, m.x - fw - 10)), Math.max(4, Math.min(h - fh - 4, m.y - fh / 2))],
+      [left, m.y - fh * 2 - 10]
+    ];
+    const slot = slots.find(([sx, sy]) =>
+      sy >= 4 && sy + fh <= h - 2 && !labelBoxHits({ x1: sx, x2: sx + fw, y1: sy, y2: sy + fh })
+    );
+    if (!slot) {
       if (!isHot) continue;
-      // 选中态仍要显示，放到右侧
-      left = Math.max(4, Math.min(right - fw, m.x + 10));
-      top = Math.max(4, Math.min(h - fh - 4, m.y - fh / 2));
-      placedLabels.push({ x1: left, x2: left + fw, y1: top, y2: top + fh });
+      left = slots[2][0];
+      top = slots[2][1];
     } else {
-      placedLabels.push(box);
+      [left, top] = slot;
     }
+    placedLabels.push({ x1: left, x2: left + fw, y1: top, y2: top + fh });
     if (!isHot) idleCount++;
-    flags.push({ region: m.region, x: left, y: top, w: fw, h: fh, hot: isHot });
+    flags.push({ key: m.sid, region: m.region, x: left, y: top, w: fw, h: fh, hot: isHot });
   }
   onFlags(flags);
 }
@@ -446,6 +457,36 @@ export function WorldMapPanel({
   const cfg = useConfig();
   const features = useStore(ds.features);
   const colorMode = useStore(ds.colorMode);
+  const nodesRes = useResource(ds.nodes);
+  const nodeList = nodesRes.data?.list ?? [];
+  // 每台节点的 IP 公开近似坐标 [lon, lat]；无权限/不可绘点时缺席，标记回退国家中心
+  const [ipCoords, setIpCoords] = useState<Record<string, [number, number]>>({});
+  const sidKey = nodeList.map((n) => n.sid).join(",");
+  useEffect(() => {
+    if (!sidKey) return;
+    const offs = sidKey.split(",").map((sid) =>
+      ds.node(sid).ipInfo.subscribe((r) => {
+        const loc = r.availability === "ok" ? r.data?.location : null;
+        const coord: [number, number] | null =
+          loc && loc.canPlot && loc.longitude !== null && loc.latitude !== null
+            ? [loc.longitude, loc.latitude]
+            : null;
+        setIpCoords((prev) => {
+          const old = prev[sid];
+          if (!coord) {
+            if (!old) return prev;
+            const next = { ...prev };
+            delete next[sid];
+            return next;
+          }
+          if (old && old[0] === coord[0] && old[1] === coord[1]) return prev;
+          return { ...prev, [sid]: coord };
+        });
+      })
+    );
+    return () => offs.forEach((off) => off());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sidKey]);
 
   const [mapState, setMapState] = useState<{
     mod: MapMod;
@@ -491,7 +532,7 @@ export function WorldMapPanel({
     const pool = flagNodesRef.current;
     const seen = new Set<string>();
     for (const p of placements) {
-      const key = p.region.code || `${p.region.name ?? ""}-${p.region.kind}`;
+      const key = p.key;
       if (seen.has(key)) continue;
       seen.add(key);
       const flagUrl = p.region.flagUrl || "";
@@ -564,13 +605,52 @@ export function WorldMapPanel({
 
   const scene = useMemo(() => {
     if (!mapState) return null;
-    const anchors = regions.flatMap((region) => {
-      const code = region.code;
-      const coord = code && mapState.mod.anchor(code);
-      if (!code || !coord) return [];
-      const label = `${fm.region(region, "short").text} ${regionCountText(region)}`;
-      return [{ region, code, coord, label, unit: toUnit(...coord), x: 0, y: 0, z: 1 }];
+    const regionByCode = new Map(
+      regions.filter((r) => r.code).map((r) => [r.code as string, r])
+    );
+    // 每台节点一个标记：优先 IP 实际坐标，拿不到回退国家中心
+    const raw = nodeList.flatMap((node) => {
+      const code = node.region.code;
+      const region = code ? regionByCode.get(code) : undefined;
+      if (!code || !region) return [];
+      const coord = ipCoords[node.sid] ?? mapState.mod.anchor(code);
+      if (!coord) return [];
+      return [{
+        region, code, coord: [...coord] as [number, number], label: node.name,
+        sid: node.sid, online: node.online, unit: toUnit(coord[0], coord[1]), x: 0, y: 0, z: 1
+      }];
     });
+    // 节点集合未就绪时回退按地区标记，避免地球空白
+    const anchors = raw.length
+      ? raw
+      : regions.flatMap((region) => {
+          const code = region.code;
+          const coord = code && mapState.mod.anchor(code);
+          if (!code || !coord) return [];
+          const label = `${fm.region(region, "short").text} ${regionCountText(region)}`;
+          return [{
+            region, code, coord: [...coord] as [number, number], label,
+            sid: code, online: region.online > 0, unit: toUnit(...coord), x: 0, y: 0, z: 1
+          }];
+        });
+    // 同城/同坐标多台轻微错开（小圆分布），避免标记完全重叠
+    const groups = new Map<string, typeof anchors>();
+    for (const a of anchors) {
+      const key = `${a.coord[0].toFixed(1)},${a.coord[1].toFixed(1)}`;
+      const g = groups.get(key);
+      if (g) g.push(a);
+      else groups.set(key, [a]);
+    }
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      g.forEach((a, i) => {
+        const angle = (i / g.length) * Math.PI * 2 - Math.PI / 2;
+        const latOff = Math.sin(angle) * 1.6;
+        const lonOff = (Math.cos(angle) * 1.6) / Math.max(0.35, Math.cos((a.coord[1] * Math.PI) / 180));
+        a.coord = [a.coord[0] + lonOff, Math.max(-85, Math.min(85, a.coord[1] + latOff))];
+        a.unit = toUnit(a.coord[0], a.coord[1]);
+      });
+    }
     const links = cfg.home.regionMap.arcs ? buildBackbonePairs(anchors).map(([src, dst]) => {
       const arc = viewMode === "3d" ? mapState.mod.arcPoints?.(src.coord, dst.coord, 28) : undefined;
       const points = arc?.map(([lon, lat], i) => {
@@ -580,7 +660,7 @@ export function WorldMapPanel({
       return { src, dst, points, path: [] as Array<[number, number, number]>, width: 0, height: 0 };
     }) : [];
     return { anchors, links };
-  }, [regions, mapState, fm, cfg.home.regionMap.arcs, viewMode]);
+  }, [regions, mapState, fm, cfg.home.regionMap.arcs, viewMode, nodeList, ipCoords]);
 
   const paintKey = [hoveredRegion, ...selectedRegions, "|", ...activeRegionCodes].join(",");
   const snapshot = {
@@ -948,7 +1028,8 @@ export function WorldMapPanel({
   const focusRegionOnGlobe = useCallback(
     (code: string) => {
       if (!mapVisible || viewMode !== "3d" || !mapState?.mod.projectGlobe) return;
-      const coord = mapState.mod.anchor(code);
+      const nodeCoord = nodeList.find((n) => n.region.code === code && ipCoords[n.sid]);
+      const coord = (nodeCoord && ipCoords[nodeCoord.sid]) || mapState.mod.anchor(code);
       if (!coord) return;
       motion.focus(coord[0], coord[1]);
       invalidate.current();

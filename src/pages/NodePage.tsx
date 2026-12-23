@@ -2491,7 +2491,7 @@ export function NodePage({ sid }: { sid: string }) {
   }
 
   const v = detailRes.data.view;
-  const tone = severityTone(v.health.level);
+  const tone = severityTone(v.online ? "ok" : "offline");
   const pinned = pinnedList.includes(sid);
 
   const visibleTabs = cfg.nodePage.tabs.filter(
@@ -2586,7 +2586,7 @@ export function NodePage({ sid }: { sid: string }) {
             <div className="flex flex-wrap items-center gap-2">
               <span
                 className={`h-2.5 w-2.5 shrink-0 rounded-full ${tone.dot}`}
-                title={fm.state("health", v.health.level).text}
+                title={v.online ? "在线" : "离线"}
               />
               <RegionIcon region={v.region} size="lg" title={fm.region(v.region).text} />
               <h1 className="text-xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">

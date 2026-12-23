@@ -143,7 +143,7 @@ function NodeSwitcherInner({
           <div role="listbox" className="mt-1.5 max-h-60 overflow-y-auto space-y-0.5">
             {filtered.map((n) => {
               const active = n.sid === currentSid;
-              const tone = severityTone(n.health.level);
+              const tone = severityTone(n.online ? "ok" : "offline");
               return (
                 <button
                   key={n.sid}
