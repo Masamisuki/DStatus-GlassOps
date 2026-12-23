@@ -127,6 +127,31 @@ function routeTierClass(tier: IspRouteTier): string {
   }
 }
 
+/**
+ * 续费价格 pill 文字（如 ¥59/年）：
+ * SDK 不暴露账单原币金额/周期，优先用公开购买报价（原币种+周期）；
+ * 没有报价时用资产剩余价值的每秒速率折算年价（CNY，速率=账单金额/周期秒数，年化即续费价的人民币折算）；
+ * 两者都拿不到回退到期天数。
+ */
+function RenewalPriceText({ node }: { node: NodeView }) {
+  const ds = getSdk();
+  const fm = ds.format;
+  const handle = useMemo(() => ds.node(node.sid), [ds, node.sid]);
+  const valueRes = useResource(handle.value);
+  const offer = node.purchase;
+  if (offer && offer.price !== null && offer.currency) {
+    const cycle = fm.billingCycle(offer.cycle, offer.periodDays).text;
+    const money = fm.money(offer.price, offer.currency, Number.isInteger(offer.price) ? 0 : 2).text;
+    return <>{offer.cycle === "one-time" || offer.cycle === "unknown" ? money : `${money}/${cycle}`}</>;
+  }
+  const rate = valueRes.data?.ratePerSecond ?? null;
+  if (rate !== null && rate > 0) {
+    const annual = rate * 365 * 86400;
+    return <>{`¥${annual >= 10 ? Math.round(annual) : annual.toFixed(2)}/年`}</>;
+  }
+  return <>{fm.expiry(node.expiry, "remaining").text}</>;
+}
+
 const NodeCard = memo(function NodeCard({
   node,
   net,
@@ -279,7 +304,7 @@ const healthTitle = node.online ? "在线" : "离线";
               }`}
               title={fm.expiry(node.expiry, "date").fullText}
             >
-              {fm.expiry(node.expiry, "remaining").text}
+              <RenewalPriceText node={node} />
             </span>
           )}
           {node.protocol && (
@@ -642,8 +667,7 @@ const healthTitle = node.online ? "在线" : "离线";
               }`}
               title={fm.expiry(node.expiry, "date").fullText}
             >
-              {fm.expiry(node.expiry, "remaining").text}
-              {remainingValue !== null && ` · ¥${remainingValue.toFixed(2)}`}
+              <RenewalPriceText node={node} />
             </span>
           )}
           {pinButton}
@@ -1836,7 +1860,7 @@ const healthTitle = node.online ? "在线" : "离线";
                             }`}
                             title={fm.expiry(node.expiry, "date").fullText}
                           >
-                            {fm.expiry(node.expiry, "remaining").text}
+                            <RenewalPriceText node={node} />
                           </span>
                         )}
                         <button
