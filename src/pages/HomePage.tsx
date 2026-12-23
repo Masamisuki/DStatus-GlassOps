@@ -187,7 +187,7 @@ function groupedMoney(value: number, digits: number): string {
  * 站长手动价格（priceOverrides 设置，节点名=显示文本）优先，原文显示；
  * SDK 不暴露账单原币金额/周期，其次用公开购买报价（原币种+周期）；
  * 手动价与报价不受到期字段门控：没设到期、或站长关了到期字段，照常显示。
- * 没有手动价/报价时才回退到期相关信息（年化折算价 ≈ / 到期天数），
+ * 没有手动价/报价时才回退到期相关信息（年化折算价 / 到期天数），
  * 这部分仍受 expireTime 字段与到期状态门控；无可显示内容时整 pill 不渲染。
  */
 function RenewalPricePill({
@@ -217,10 +217,10 @@ function RenewalPricePill({
     const money = fm.money(offer.price, offer.currency, necessaryDigits(offer.price)).text;
     text = offer.cycle === "one-time" || offer.cycle === "unknown" ? money : `${money}/${cycle}`;
   } else if (expiryVisible && ratePerSecond !== null && ratePerSecond > 0) {
-    // 速率=账单金额/周期秒数，年化是续费价的人民币近似折算，必须标 ≈
+    // 速率=账单金额/周期秒数，年化是续费价的人民币近似折算（悬浮提示说明）
     const annual = ratePerSecond * 365 * 86400;
     const digits = annual >= 10 ? (Number.isInteger(Math.round(annual * 10) / 10) ? 0 : 1) : 2;
-    text = `≈¥${groupedMoney(annual, digits)}/年`;
+    text = `¥${groupedMoney(annual, digits)}/年`;
     title = "按剩余价值速率折算的年化价（近似）";
   } else if (expiryVisible) {
     text = fm.expiry(node.expiry, "remaining").text;
