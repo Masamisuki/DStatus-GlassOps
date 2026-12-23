@@ -3,11 +3,26 @@ import type { NetworkBucket } from "../dstatus-theme";
 import { getSdk } from "../sdk";
 
 /**
- * 官方同源双向网络趋势柱图：
- * - 基线以上：延迟高度（健康态用克制翡翠绿体现线路健康度，告警/严重/无响应分别呈琥珀/玫红，无数据为淡灰）
- * - 基线以下：丢包占比（琥珀/红提示）
- * - 固定高度读数行：idle 与 hover 严格同高，零布局跳动
+ * 双向网络趋势柱图（颜色与数值文字统一 Komari 五档 signal）：
+ * - 基线以上：延迟高度，颜色按 ≤60/100/160/200 五档
+ * - 基线以下：丢包占比，颜色按 ≤1/3/6/9 五档
+ * - 无数据淡灰、无响应红；固定高度读数行零布局跳动
  */
+function latencySignal(ms: number): string {
+  if (ms <= 60) return "var(--signal-1)";
+  if (ms <= 100) return "var(--signal-2)";
+  if (ms <= 160) return "var(--signal-3)";
+  if (ms <= 200) return "var(--signal-4)";
+  return "var(--signal-5)";
+}
+
+function lossSignal(loss: number): string {
+  if (loss <= 1) return "var(--signal-1)";
+  if (loss <= 3) return "var(--signal-2)";
+  if (loss <= 6) return "var(--signal-3)";
+  if (loss <= 9) return "var(--signal-4)";
+  return "var(--signal-5)";
+}
 export function IspTrendBars({
   buckets,
   height = 28,
@@ -36,12 +51,11 @@ export function IspTrendBars({
     buckets[buckets.length - 1].endAt - buckets[0].startAt > 36 * 3600;
   const timeStyle = multiDay ? "datetime" : "time";
 
-  const latBarColor = (b: NetworkBucket) => {
-    if (b.state === "unresponsive") return "bg-rose-500/85";
-    if (b.severity === "critical") return "bg-rose-500";
-    if (b.severity === "warn") return "bg-amber-500";
-    if (b.state === "no-data" || b.latencyMs === null) return "bg-zinc-200/70 dark:bg-zinc-800/60";
-    return "bg-emerald-500/75 dark:bg-emerald-500/70";
+  const latBarStyle = (b: NetworkBucket): { className: string; backgroundColor?: string } => {
+    if (b.state === "unresponsive") return { className: "bg-rose-500/85" };
+    if (b.state === "no-data" || b.latencyMs === null)
+      return { className: "bg-zinc-200/70 dark:bg-zinc-800/60" };
+    return { className: "", backgroundColor: latencySignal(b.latencyMs) };
   };
 
   return (
@@ -76,8 +90,11 @@ export function IspTrendBars({
             >
               <div className="flex items-end" style={{ height: halfUp }}>
                 <div
-                  className={`w-full rounded-t-[1.5px] ${latBarColor(b)}`}
-                  style={{ height: `${Math.round(upRatio * 100)}%` }}
+                  className={`w-full rounded-t-[1.5px] ${latBarStyle(b).className}`}
+                  style={{
+                    height: `${Math.round(upRatio * 100)}%`,
+                    backgroundColor: latBarStyle(b).backgroundColor
+                  }}
                 />
               </div>
               <div className="h-[1px] w-full bg-zinc-200/80 dark:bg-zinc-800" />
@@ -85,11 +102,13 @@ export function IspTrendBars({
                 {downRatio > 0 && (
                   <div
                     className={`w-full rounded-b-[1.5px] ${
-                      b.state === "unresponsive" || (b.lossPct ?? 0) >= 5
-                        ? "bg-rose-500"
-                        : "bg-amber-500"
+                      b.state === "unresponsive" ? "bg-rose-500" : ""
                     }`}
-                    style={{ height: `${Math.round(downRatio * 100)}%` }}
+                    style={{
+                      height: `${Math.round(downRatio * 100)}%`,
+                      backgroundColor:
+                        b.state === "unresponsive" ? undefined : lossSignal(b.lossPct ?? 0)
+                    }}
                   />
                 )}
               </div>

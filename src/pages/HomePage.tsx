@@ -89,21 +89,19 @@ function lossToneClass(loss: number | null): string {
   return "text-[var(--signal-5)]";
 }
 
-function miniLossClass(loss: number): string {
-  if (loss <= 0) return "bg-emerald-500";
-  if (loss <= 1) return "bg-rose-300";
-  if (loss <= 3) return "bg-rose-400";
-  if (loss <= 10) return "bg-rose-500";
-  if (loss <= 25) return "bg-red-500";
-  if (loss <= 50) return "bg-red-600";
-  if (loss <= 75) return "bg-red-500";
-  return "bg-red-400";
+/** 丢包格子与丢包数字同档同色（Komari 五档 signal） */
+function miniLossColor(loss: number): string {
+  if (loss <= 1) return "var(--signal-1)";
+  if (loss <= 3) return "var(--signal-2)";
+  if (loss <= 6) return "var(--signal-3)";
+  if (loss <= 9) return "var(--signal-4)";
+  return "var(--signal-5)";
 }
 
 function MiniMetricBars({ buckets, metric }: { buckets: NetworkBucket[]; metric: "latency" | "loss" }) {
   if (!buckets.length) return null;
   return (
-    <div className="flex h-1.5 w-full items-stretch gap-[1px]" aria-hidden="true">
+    <div className="flex h-2 w-full items-stretch gap-[1px]" aria-hidden="true">
       {buckets.map((b, idx) => {
         const noData = b.state === "no-data";
         if (metric === "latency") {
@@ -124,9 +122,13 @@ function MiniMetricBars({ buckets, metric }: { buckets: NetworkBucket[]; metric:
             ? "bg-zinc-600/15 dark:bg-zinc-300/15"
             : b.state === "unresponsive"
               ? "bg-red-400"
-              : miniLossClass(b.lossPct);
+              : undefined;
         return (
-          <span key={b.startAt || idx} className={`min-w-0 flex-1 rounded-[1px] ${cls}`} />
+          <span
+            key={b.startAt || idx}
+            className={`min-w-0 flex-1 rounded-[1px] ${cls ?? ""}`}
+            style={cls ? undefined : { backgroundColor: miniLossColor(b.lossPct!) }}
+          />
         );
       })}
     </div>
