@@ -77,11 +77,14 @@ const DASH_CARD =
 function HeroNumber({
   value,
   size = "hero",
-  accentClass = "text-zinc-950 dark:text-zinc-50"
+  accentClass = "text-zinc-950 dark:text-zinc-50",
+  prefix
 }: {
   value: Pick<Formatted, "num" | "unit" | "fullText">;
   size?: "hero" | "xl" | "compact" | "xs";
   accentClass?: string;
+  /** 货币符号等小号前缀，与其它卡的单位小字同规格 */
+  prefix?: string;
 }) {
   const numClass =
     size === "xl"
@@ -101,6 +104,11 @@ function HeroNumber({
       className={`inline-flex items-baseline tabular-nums whitespace-nowrap ${accentClass}`}
       title={value.fullText}
     >
+      {prefix && (
+        <span className="mr-0.5 text-[11px] font-normal text-zinc-400 dark:text-zinc-500">
+          {prefix}
+        </span>
+      )}
       <span className={numClass}>{value.num}</span>
       {value.unit && <span className={unitClass}>{value.unit}</span>}
     </span>
@@ -493,6 +501,11 @@ export function HomeDashboard({
     </div>
   ) : null;
 
+  const assetFmt = assetData ? fm.money(assetAmount, assetData.currency, assetDigits) : null;
+  // fm.money 的 num 形如「¥852.23」：拆出货币符号作小号前缀，数字与其它总览卡同规格大字
+  const assetNumMatch = assetFmt?.num.match(/^([^0-9.\-]*)([\s\S]*)$/);
+  const assetPrefix = assetNumMatch?.[1]?.trim() || undefined;
+  const assetNum = assetNumMatch?.[2] || assetFmt?.num || "—";
   const assetTile = showAssetSlot ? (
     <div className="min-w-0">
       <button
@@ -502,18 +515,26 @@ export function HomeDashboard({
           assetData && ds.preferences.assetDisplay.set(isRemaining ? "created" : "remaining")
         }
         title="点击切换「剩余价值 / 已创造价值」"
-        className="group flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer disabled:cursor-default"
+        className="group flex h-4 items-center gap-1.5 text-xs leading-4 font-medium tracking-wide text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer disabled:cursor-default"
       >
         <span className="truncate">{isRemaining ? "当前剩余价值" : "累计已创造价值"}</span>
-        <span className="shrink-0 rounded border border-zinc-200 dark:border-zinc-800 px-1 py-0 text-[9px] text-zinc-400 group-hover:border-zinc-400 dark:group-hover:border-zinc-600">
+        <span className="shrink-0 rounded border border-zinc-200 dark:border-zinc-800 px-1 py-0 text-[9px] leading-3.5 text-zinc-400 group-hover:border-zinc-400 dark:group-hover:border-zinc-600">
           切换
         </span>
       </button>
-      <div className="mt-0.5 truncate text-[13px] font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
-        {assetData ? (
-          <NumCell value={fm.money(assetAmount, assetData.currency, assetDigits)} align="left" />
+      <div className="mt-0.5 min-w-0 truncate">
+        {assetFmt ? (
+          <HeroNumber
+            size="compact"
+            prefix={assetPrefix}
+            value={{ num: assetNum, unit: assetFmt.unit, fullText: assetFmt.fullText }}
+          />
         ) : (
-          <span className="text-zinc-400 dark:text-zinc-600">—</span>
+          <HeroNumber
+            size="compact"
+            value={{ num: "—", unit: "", fullText: "剩余价值：暂无数据" }}
+            accentClass="text-zinc-400 dark:text-zinc-600"
+          />
         )}
       </div>
       <div className="mt-0.5 truncate text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500">
