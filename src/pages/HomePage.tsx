@@ -148,6 +148,9 @@ const NodeCard = memo(function NodeCard({
   const settings = useThemeSettings();
   const homeNetwork = useStore(ds.preferences.homeNetwork);
   const homeMemory = useStore(ds.preferences.homeMemory);
+  const valueHandle = useMemo(() => ds.node(node.sid), [ds, node.sid]);
+  const valueRes = useResource(valueHandle.value);
+  const remainingValue = valueRes.data?.remaining ?? null;
   const [tagsExpanded, setTagsExpanded] = useState(false);
 
   const tone = severityTone(node.online ? "ok" : "offline");
@@ -367,16 +370,20 @@ const healthTitle = node.online ? "在线" : "离线";
           </div>
           <div className="min-w-0 rounded-lg border border-zinc-100 dark:border-zinc-800/75 p-2">
             <div className="mb-1 flex items-center gap-1 text-[9px] font-semibold text-zinc-500 dark:text-zinc-400">
-              <span className="truncate">续费信息</span>
+              <span className="truncate">剩余价值</span>
             </div>
             <div className="space-y-0.5 text-[9px] tabular-nums text-zinc-600 dark:text-zinc-300">
               <div className="truncate">
                 {node.expiry.state === "unset"
                   ? "未设置"
-                  : fm.expiry(node.expiry, "remaining").text}
+                  : `剩余${fm.expiry(node.expiry, "remaining").text}`}
               </div>
               <div className="truncate text-zinc-400 dark:text-zinc-500">
-                {node.expiry.state === "unset" ? "-" : fm.expiry(node.expiry, "date").text}
+                {remainingValue !== null
+                  ? `¥${remainingValue.toFixed(2)}`
+                  : node.expiry.state === "unset"
+                    ? "-"
+                    : fm.expiry(node.expiry, "date").text}
               </div>
             </div>
           </div>
@@ -636,6 +643,7 @@ const healthTitle = node.online ? "在线" : "离线";
               title={fm.expiry(node.expiry, "date").fullText}
             >
               {fm.expiry(node.expiry, "remaining").text}
+              {remainingValue !== null && ` · ¥${remainingValue.toFixed(2)}`}
             </span>
           )}
           {pinButton}
