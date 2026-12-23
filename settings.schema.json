@@ -34,6 +34,24 @@
       "description": "是否显示青蓝→紫→青绿的 GlassOps 渐变网格背景。关闭后使用纯色底，玻璃透色更克制。",
       "default": true
     },
+    "backgroundEnabled": {
+      "type": "boolean",
+      "title": "启用自定义背景图",
+      "description": "默认启用随机壁纸（与 Komari 主题一致）；关闭后使用 GlassOps 渐变网格背景。",
+      "default": true
+    },
+    "backgroundLight": {
+      "type": "string",
+      "title": "亮色背景图 URL",
+      "description": "亮色模式背景图片地址，留空回退默认随机壁纸。",
+      "default": "https://t.alcy.cc/ycy"
+    },
+    "backgroundDark": {
+      "type": "string",
+      "title": "暗色背景图 URL",
+      "description": "暗色模式背景图片地址，留空回退默认随机壁纸。",
+      "default": "https://t.alcy.cc/ycy"
+    },
     "reducedMotion": {
       "type": "boolean",
       "title": "减弱过渡动画",

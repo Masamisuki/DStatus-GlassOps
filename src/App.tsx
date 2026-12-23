@@ -67,9 +67,16 @@ export function App() {
     root.style.setProperty("--glass-blur", `${settings.glassBlur}px`);
     if (settings.glassBackground) root.removeAttribute("data-glass-bg");
     else root.dataset.glassBg = "off";
+    if (settings.backgroundEnabled) {
+      root.dataset.customBg = "on";
+      root.style.setProperty("--custom-bg-light", `url("${settings.backgroundLight.replace(/"/g, "")}")`);
+      root.style.setProperty("--custom-bg-dark", `url("${settings.backgroundDark.replace(/"/g, "")}")`);
+    } else {
+      root.removeAttribute("data-custom-bg");
+    }
     if (settings.reducedMotion) root.setAttribute("data-reduced-motion", "on");
     else root.removeAttribute("data-reduced-motion");
-  }, [settings.accentColor, settings.glassPreset, settings.glassBlur, settings.glassBackground, settings.reducedMotion]);
+  }, [settings.accentColor, settings.glassPreset, settings.glassBlur, settings.glassBackground, settings.backgroundEnabled, settings.backgroundLight, settings.backgroundDark, settings.reducedMotion]);
 
   const prevSchemaWidthRef = useRef(settings.layoutWidth);
   useEffect(() => {

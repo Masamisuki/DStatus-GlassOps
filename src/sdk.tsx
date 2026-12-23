@@ -125,6 +125,9 @@ interface ThemeUserSettings {
   accentColor: string;
   glassBlur: number;
   glassBackground: boolean;
+  backgroundEnabled: boolean;
+  backgroundLight: string;
+  backgroundDark: string;
   reducedMotion: boolean;
   cardSize: CardSize;
   layoutWidth: LayoutWidthMode;
@@ -175,6 +178,15 @@ export function useThemeSettings(): ThemeUserSettings {
           : GLASS_ACCENT[glassPreset],
       glassBlur: Math.max(0, Math.min(28, Math.round(blurNum))),
       glassBackground: raw.glassBackground !== false,
+      backgroundEnabled: raw.backgroundEnabled !== false,
+      backgroundLight:
+        typeof raw.backgroundLight === "string" && raw.backgroundLight.trim()
+          ? raw.backgroundLight.trim()
+          : "https://t.alcy.cc/ycy",
+      backgroundDark:
+        typeof raw.backgroundDark === "string" && raw.backgroundDark.trim()
+          ? raw.backgroundDark.trim()
+          : "https://t.alcy.cc/ycy",
       reducedMotion: raw.reducedMotion === true,
       cardSize:
         raw.cardSize === "compact" || raw.cardSize === "comfortable" || raw.cardSize === "large"
@@ -206,6 +218,9 @@ export function useThemeSettings(): ThemeUserSettings {
     raw.accentColor,
     raw.glassBlur,
     raw.glassBackground,
+    raw.backgroundEnabled,
+    raw.backgroundLight,
+    raw.backgroundDark,
     raw.reducedMotion,
     raw.cardSize,
     raw.layoutWidth,

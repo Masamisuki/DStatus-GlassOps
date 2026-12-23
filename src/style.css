@@ -252,6 +252,14 @@
     linear-gradient(rgba(148, 197, 253, 0.14) 1px, transparent 1px),
     linear-gradient(90deg, rgba(148, 197, 253, 0.14) 1px, transparent 1px);
 }
+/* 自定义背景图（默认随机壁纸 https://t.alcy.cc/ycy，亮暗同图，后台可改/关） */
+html[data-custom-bg="on"] .ds-glass-bg::before {
+  background-image: var(--custom-bg-light);
+  background-position: center;
+}
+html[data-custom-bg="on"][data-color-mode="dark"] .ds-glass-bg::before {
+  background-image: var(--custom-bg-dark);
+}
 /* 站长可关闭背景图（settings.glassBackground=false） */
 html[data-glass-bg="off"] .ds-glass-bg::before {
   display: none;
