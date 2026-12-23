@@ -141,13 +141,15 @@ function RenewalPriceText({ node }: { node: NodeView }) {
   const offer = node.purchase;
   if (offer && offer.price !== null && offer.currency) {
     const cycle = fm.billingCycle(offer.cycle, offer.periodDays).text;
-    const money = fm.money(offer.price, offer.currency, Number.isInteger(offer.price) ? 0 : 2).text;
+    const digits = Number.isInteger(offer.price) ? 0 : offer.price >= 10 ? 1 : 2;
+    const money = fm.money(offer.price, offer.currency, digits).text;
     return <>{offer.cycle === "one-time" || offer.cycle === "unknown" ? money : `${money}/${cycle}`}</>;
   }
   const rate = valueRes.data?.ratePerSecond ?? null;
   if (rate !== null && rate > 0) {
     const annual = rate * 365 * 86400;
-    return <>{`¥${annual >= 10 ? Math.round(annual) : annual.toFixed(2)}/年`}</>;
+    const text = annual >= 10 ? annual.toFixed(1).replace(/\.0$/, "") : annual.toFixed(2);
+    return <>{`¥${text}/年`}</>;
   }
   return <>{fm.expiry(node.expiry, "remaining").text}</>;
 }
