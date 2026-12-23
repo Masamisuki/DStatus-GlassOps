@@ -19,6 +19,8 @@ interface HitMarker {
   /** 节点 sid（地区回退标记时为地区代码），国旗 DOM 节点按它复用 */
   sid: string;
   online: boolean;
+  /** 同城合并的节点数（>1 时国旗带 ×N 角标） */
+  count?: number;
   x: number;
   y: number;
   z: number;
@@ -287,10 +289,12 @@ interface FlagPlacement {
   w: number;
   h: number;
   hot: boolean;
+  count: number;
 }
 
 type FlagNode = {
   root: HTMLDivElement;
+  badge: HTMLSpanElement;
   img: HTMLImageElement | null;
   fallback: HTMLSpanElement | null;
   src: string;
@@ -414,7 +418,7 @@ function drawMarkersAndLabels(
     }
     placedLabels.push({ x1: left, x2: left + fw, y1: top, y2: top + fh });
     if (!isHot) idleCount++;
-    flags.push({ key: m.sid, region: m.region, x: left, y: top, w: fw, h: fh, hot: isHot });
+    flags.push({ key: m.sid, region: m.region, x: left, y: top, w: fw, h: fh, hot: isHot, count: m.count ?? 1 });
   }
   onFlags(flags);
 }
@@ -540,7 +544,7 @@ export function WorldMapPanel({
       if (!node) {
         const root = document.createElement("div");
         root.style.cssText =
-          "position:absolute;left:0;top:0;overflow:hidden;border-radius:3px;pointer-events:none;box-sizing:border-box;will-change:transform;";
+          "position:absolute;left:0;top:0;border-radius:3px;pointer-events:none;box-sizing:border-box;will-change:transform;";
         let img: HTMLImageElement | null = null;
         let fallback: HTMLSpanElement | null = null;
         if (flagUrl) {
@@ -549,7 +553,7 @@ export function WorldMapPanel({
           img.alt = "";
           img.draggable = false;
           img.decoding = "async";
-          img.style.cssText = "display:block;width:100%;height:100%;object-fit:cover;";
+          img.style.cssText = "display:block;width:100%;height:100%;object-fit:cover;border-radius:3px;";
           root.appendChild(img);
         } else {
           fallback = document.createElement("span");
@@ -558,14 +562,20 @@ export function WorldMapPanel({
             "display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-weight:600;line-height:1;";
           root.appendChild(fallback);
         }
+        const badge = document.createElement("span");
+        badge.style.cssText =
+          "position:absolute;right:-7px;bottom:-7px;display:none;padding:0 4px;border-radius:999px;background:rgba(9,9,11,0.82);color:#fafafa;font-size:9px;font-weight:600;line-height:14px;box-shadow:0 0 0 1px rgba(255,255,255,0.45);";
+        root.appendChild(badge);
         layer.appendChild(root);
-        node = { root, img, fallback, src: flagUrl };
+        node = { root, badge, img, fallback, src: flagUrl };
         pool.set(key, node);
       } else if (p.region.flagUrl && node.src && node.src !== p.region.flagUrl && node.img) {
         node.img.src = p.region.flagUrl;
         node.src = p.region.flagUrl;
       }
-      const { root, fallback } = node;
+      const { root, badge, fallback } = node;
+      badge.style.display = p.count > 1 ? "" : "none";
+      if (p.count > 1) badge.textContent = `×${p.count}`;
       root.style.display = "";
       root.style.width = `${p.w}px`;
       root.style.height = `${p.h}px`;
@@ -617,7 +627,7 @@ export function WorldMapPanel({
       if (!coord) return [];
       return [{
         region, code, coord: [...coord] as [number, number], label: node.name,
-        sid: node.sid, online: node.online, unit: toUnit(coord[0], coord[1]), x: 0, y: 0, z: 1
+        sid: node.sid, online: node.online, count: 1, unit: toUnit(coord[0], coord[1]), x: 0, y: 0, z: 1
       }];
     });
     // 节点集合未就绪时回退按地区标记，避免地球空白
@@ -630,28 +640,33 @@ export function WorldMapPanel({
           const label = `${fm.region(region, "short").text} ${regionCountText(region)}`;
           return [{
             region, code, coord: [...coord] as [number, number], label,
-            sid: code, online: region.online > 0, unit: toUnit(...coord), x: 0, y: 0, z: 1
+            sid: code, online: region.online > 0, count: region.total, unit: toUnit(...coord), x: 0, y: 0, z: 1
           }];
         });
-    // 同城/同坐标多台轻微错开（小圆分布），避免标记完全重叠
-    const groups = new Map<string, typeof anchors>();
+    // 同城合并：同地区且坐标相距约 2° 内的节点合并为一个标记（一个国旗 + ×N 角标、一个落点）
+    const merged: typeof anchors = [];
     for (const a of anchors) {
-      const key = `${a.coord[0].toFixed(1)},${a.coord[1].toFixed(1)}`;
-      const g = groups.get(key);
-      if (g) g.push(a);
-      else groups.set(key, [a]);
-    }
-    for (const g of groups.values()) {
-      if (g.length < 2) continue;
-      g.forEach((a, i) => {
-        const angle = (i / g.length) * Math.PI * 2 - Math.PI / 2;
-        const latOff = Math.sin(angle) * 1.6;
-        const lonOff = (Math.cos(angle) * 1.6) / Math.max(0.35, Math.cos((a.coord[1] * Math.PI) / 180));
-        a.coord = [a.coord[0] + lonOff, Math.max(-85, Math.min(85, a.coord[1] + latOff))];
-        a.unit = toUnit(a.coord[0], a.coord[1]);
+      const hit = merged.find((m) => {
+        if (m.code !== a.code) return false;
+        const dLat = m.coord[1] - a.coord[1];
+        const dLon = (m.coord[0] - a.coord[0]) * Math.cos((a.coord[1] * Math.PI) / 180);
+        return Math.hypot(dLon, dLat) <= 2;
       });
+      if (!hit) {
+        merged.push(a);
+      } else {
+        const total = hit.count + a.count;
+        hit.coord = [
+          (hit.coord[0] * hit.count + a.coord[0] * a.count) / total,
+          (hit.coord[1] * hit.count + a.coord[1] * a.count) / total
+        ];
+        hit.count = total;
+        hit.online = hit.online || a.online;
+        hit.label = `${hit.label}、${a.label}`;
+        hit.unit = toUnit(hit.coord[0], hit.coord[1]);
+      }
     }
-    const links = cfg.home.regionMap.arcs ? buildBackbonePairs(anchors).map(([src, dst]) => {
+    const links = cfg.home.regionMap.arcs ? buildBackbonePairs(merged).map(([src, dst]) => {
       const arc = viewMode === "3d" ? mapState.mod.arcPoints?.(src.coord, dst.coord, 28) : undefined;
       const points = arc?.map(([lon, lat], i) => {
         const t = i / Math.max(1, arc.length - 1);
@@ -659,7 +674,7 @@ export function WorldMapPanel({
       });
       return { src, dst, points, path: [] as Array<[number, number, number]>, width: 0, height: 0 };
     }) : [];
-    return { anchors, links };
+    return { anchors: merged, links };
   }, [regions, mapState, fm, cfg.home.regionMap.arcs, viewMode, nodeList, ipCoords]);
 
   const paintKey = [hoveredRegion, ...selectedRegions, "|", ...activeRegionCodes].join(",");
@@ -719,7 +734,8 @@ export function WorldMapPanel({
         // 首页嵌入态：对齐原版地球尺度（最大约 49rem / 44vw，受可用高度约束），不再固定封顶 184px
         r = Math.min(w * 0.45, h * 0.46, 300);
         cx = w / 2;
-        cy = h / 2;
+        // 地球顶部与左侧总览卡第一行顶部平行对齐（大小不变，只上移球心）
+        cy = r + 4;
       }
 
       motion.radius = r;
