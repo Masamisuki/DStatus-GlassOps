@@ -70,6 +70,25 @@ function miniLatencyColor(ms: number): string {
   return "var(--signal-5)";
 }
 
+/** 数值文字按档变色（对齐用户 Komari 主题）：延迟 ≤60/100/160/200 五档，丢包 ≤1/3/6/9 五档 */
+function latencyToneClass(ms: number | null): string {
+  if (ms === null) return "text-zinc-400 dark:text-zinc-500";
+  if (ms <= 60) return "text-[var(--signal-1)]";
+  if (ms <= 100) return "text-[var(--signal-2)]";
+  if (ms <= 160) return "text-[var(--signal-3)]";
+  if (ms <= 200) return "text-[var(--signal-4)]";
+  return "text-[var(--signal-5)]";
+}
+
+function lossToneClass(loss: number | null): string {
+  if (loss === null) return "text-zinc-400 dark:text-zinc-500";
+  if (loss <= 1) return "text-[var(--signal-1)]";
+  if (loss <= 3) return "text-[var(--signal-2)]";
+  if (loss <= 6) return "text-[var(--signal-3)]";
+  if (loss <= 9) return "text-[var(--signal-4)]";
+  return "text-[var(--signal-5)]";
+}
+
 function miniLossClass(loss: number): string {
   if (loss <= 0) return "bg-emerald-500";
   if (loss <= 1) return "bg-rose-300";
@@ -441,10 +460,6 @@ const healthTitle = node.online ? "在线" : "离线";
                     isp.state !== "loading" &&
                     isp.state !== "refresh-failed";
                   const isUnresp = !notConfigured && isp.unresponsive === true;
-                  const latWarn =
-                    !notConfigured &&
-                    !isUnresp &&
-                    (isp.latencySeverity === "warn" || isp.latencySeverity === "critical");
                   const rowGrid = `grid items-center gap-x-2 ${
                     showFields.latency && showFields.packetLoss
                       ? "grid-cols-[3.4rem_minmax(0,1fr)_minmax(0,1fr)]"
@@ -465,11 +480,9 @@ const healthTitle = node.online ? "在线" : "离线";
                             className={`truncate text-right font-semibold ${
                               isUnresp
                                 ? "text-rose-600 dark:text-rose-400"
-                                : latWarn
-                                  ? severityTone(isp.latencySeverity).text
-                                  : notConfigured
-                                    ? "text-zinc-400 dark:text-zinc-500"
-                                    : "text-zinc-900 dark:text-zinc-100"
+                                : notConfigured
+                                  ? "text-zinc-400 dark:text-zinc-500"
+                                  : latencyToneClass(isp.latencyMs)
                             }`}
                           >
                             {notConfigured ? (
@@ -486,11 +499,7 @@ const healthTitle = node.online ? "在线" : "离线";
                             className={`truncate text-right font-semibold ${
                               notConfigured || isUnresp
                                 ? "text-zinc-400 dark:text-zinc-500"
-                                : (isp.lossPct ?? 0) >= 3
-                                  ? "text-rose-600 dark:text-rose-400"
-                                  : (isp.lossPct ?? 0) >= 1
-                                    ? "text-amber-600 dark:text-amber-400"
-                                    : "text-zinc-900 dark:text-zinc-100"
+                                : lossToneClass(isp.lossPct)
                             }`}
                           >
                             {notConfigured || isUnresp || isp.lossPct === null
@@ -525,9 +534,7 @@ const healthTitle = node.online ? "在线" : "离线";
                     className={`truncate font-semibold tabular-nums ${
                       net.unresponsive
                         ? "text-rose-600 dark:text-rose-400"
-                        : net.latencySeverity === "warn" || net.latencySeverity === "critical"
-                          ? severityTone(net.latencySeverity).text
-                          : "text-zinc-900 dark:text-zinc-100"
+                        : latencyToneClass(net.latencyMs)
                     }`}
                   >
                     {net.unresponsive ? "无响应" : fm.latency(net.latencyMs).text}
@@ -546,11 +553,7 @@ const healthTitle = node.online ? "在线" : "离线";
                     className={`truncate font-semibold tabular-nums ${
                       net.unresponsive
                         ? "text-rose-600 dark:text-rose-400"
-                        : (net.lossPct ?? 0) >= 3
-                          ? "text-rose-600 dark:text-rose-400"
-                          : (net.lossPct ?? 0) >= 1
-                            ? "text-amber-600 dark:text-amber-400"
-                            : "text-zinc-900 dark:text-zinc-100"
+                        : lossToneClass(net.lossPct)
                     }`}
                   >
                     {net.unresponsive ? "无响应" : fm.loss(net.lossPct).text}
@@ -873,10 +876,6 @@ const healthTitle = node.online ? "在线" : "离线";
                   isp.state !== "loading" &&
                   isp.state !== "refresh-failed";
                 const isUnresp = !notConfigured && isp.unresponsive === true;
-                const latWarn =
-                  !notConfigured &&
-                  !isUnresp &&
-                  (isp.latencySeverity === "warn" || isp.latencySeverity === "critical");
                 return (
                   <div key={isp.code} className="px-2 first:pl-0 last:pr-0">
                     <div className="flex items-center justify-between gap-1 text-[10px]">
@@ -898,11 +897,9 @@ const healthTitle = node.online ? "在线" : "离线";
                           className={
                             isUnresp
                               ? "text-rose-600 dark:text-rose-400 font-medium"
-                              : latWarn
-                                ? severityTone(isp.latencySeverity).text
-                                : notConfigured
-                                  ? "text-zinc-400 dark:text-zinc-500"
-                                  : "text-zinc-900 dark:text-zinc-100"
+                              : notConfigured
+                                ? "text-zinc-400 dark:text-zinc-500"
+                                : latencyToneClass(isp.latencyMs)
                           }
                         >
                           {notConfigured ? (
@@ -917,11 +914,7 @@ const healthTitle = node.online ? "在线" : "离线";
                       {showFields.packetLoss && !notConfigured && !isUnresp && isp.lossPct !== null && (
                         <span
                           className={`text-[10px] font-mono ${
-                            isp.lossPct >= 3
-                              ? "text-rose-600 dark:text-rose-400"
-                              : isp.lossPct >= 1
-                                ? "text-amber-600 dark:text-amber-400"
-                                : "text-zinc-400 dark:text-zinc-500"
+                            lossToneClass(isp.lossPct)
                           }`}
                         >
                           {fm.loss(isp.lossPct).text}
@@ -952,9 +945,7 @@ const healthTitle = node.online ? "在线" : "离线";
                       className={
                         net.unresponsive
                           ? "text-rose-600 dark:text-rose-400 font-medium"
-                          : net.latencySeverity === "warn" || net.latencySeverity === "critical"
-                            ? severityTone(net.latencySeverity).text
-                            : "text-zinc-900 dark:text-zinc-100"
+                          : latencyToneClass(net.latencyMs)
                       }
                     >
                       {net.unresponsive ? "无响应" : fm.latency(net.latencyMs).text}
@@ -963,11 +954,7 @@ const healthTitle = node.online ? "在线" : "离线";
                   {showFields.packetLoss && !net.unresponsive && (
                     <span
                       className={
-                        (net.lossPct ?? 0) >= 3
-                          ? "text-rose-600 dark:text-rose-400"
-                          : (net.lossPct ?? 0) >= 1
-                            ? "text-amber-600 dark:text-amber-400"
-                            : "text-zinc-400 dark:text-zinc-500"
+                        lossToneClass(net.lossPct)
                       }
                     >
                       丢包 {fm.loss(net.lossPct).text}
@@ -1743,10 +1730,6 @@ const healthTitle = node.online ? "在线" : "离线";
                                     isp.state !== "loading" &&
                                     isp.state !== "refresh-failed";
                                   const isUnresp = !notConfigured && isp.unresponsive === true;
-                                  const latWarn =
-                                    !notConfigured &&
-                                    !isUnresp &&
-                                    (isp.latencySeverity === "warn" || isp.latencySeverity === "critical");
                                   return (
                                     <span key={isp.code} className="inline-flex items-baseline gap-1">
                                       <span
@@ -1759,11 +1742,11 @@ const healthTitle = node.online ? "在线" : "离线";
                                         className={
                                           isUnresp
                                             ? "text-rose-600 dark:text-rose-400 font-medium"
-                                            : latWarn
-                                              ? severityTone(isp.latencySeverity).text
-                                              : notConfigured
-                                                ? "text-zinc-400 dark:text-zinc-500"
-                                                : "text-zinc-900 dark:text-zinc-100"
+                                            : notConfigured
+                                              ? "text-zinc-400 dark:text-zinc-500"
+                                              : cfg.home.fields.latency
+                                                ? latencyToneClass(isp.latencyMs)
+                                                : lossToneClass(isp.lossPct)
                                         }
                                       >
                                         {notConfigured ? (
@@ -1783,9 +1766,7 @@ const healthTitle = node.online ? "在线" : "离线";
                                         (isp.lossPct ?? 0) >= 1 && (
                                           <span
                                             className={`text-[10px] ${
-                                              (isp.lossPct ?? 0) >= 3
-                                                ? "text-rose-600 dark:text-rose-400"
-                                                : "text-amber-600 dark:text-amber-400"
+                                              lossToneClass(isp.lossPct)
                                             }`}
                                           >
                                             {fm.loss(isp.lossPct).text}
@@ -1799,9 +1780,7 @@ const healthTitle = node.online ? "在线" : "离线";
                                 {cfg.home.fields.latency && (
                                   <span
                                     className={
-                                      net.latencySeverity === "warn" || net.latencySeverity === "critical"
-                                        ? severityTone(net.latencySeverity).text
-                                        : "text-zinc-900 dark:text-zinc-100"
+                                      latencyToneClass(net.latencyMs)
                                     }
                                   >
                                     <NumCell value={fm.latency(net.latencyMs)} />
@@ -1810,11 +1789,7 @@ const healthTitle = node.online ? "在线" : "离线";
                                 {cfg.home.fields.packetLoss && (
                                   <span
                                     className={
-                                      (net.lossPct ?? 0) >= 3 || net.lossSeverity === "critical"
-                                        ? "text-rose-600 dark:text-rose-400"
-                                        : (net.lossPct ?? 0) >= 1 || net.lossSeverity === "warn"
-                                          ? "text-amber-600 dark:text-amber-400"
-                                          : "text-zinc-400 dark:text-zinc-500"
+                                      lossToneClass(net.lossPct)
                                     }
                                   >
                                     {fm.loss(net.lossPct).text}
@@ -1827,9 +1802,7 @@ const healthTitle = node.online ? "在线" : "离线";
                               {cfg.home.fields.latency && (
                                 <span
                                   className={
-                                    net.latencySeverity === "warn" || net.latencySeverity === "critical"
-                                      ? severityTone(net.latencySeverity).text
-                                      : "text-zinc-900 dark:text-zinc-100"
+                                    latencyToneClass(net.latencyMs)
                                   }
                                 >
                                   <NumCell value={fm.latency(net.latencyMs)} />
@@ -1838,11 +1811,7 @@ const healthTitle = node.online ? "在线" : "离线";
                               {cfg.home.fields.packetLoss && (
                                 <span
                                   className={
-                                    (net.lossPct ?? 0) >= 3 || net.lossSeverity === "critical"
-                                      ? "text-rose-600 dark:text-rose-400"
-                                      : (net.lossPct ?? 0) >= 1 || net.lossSeverity === "warn"
-                                        ? "text-amber-600 dark:text-amber-400"
-                                        : "text-zinc-400 dark:text-zinc-500"
+                                    lossToneClass(net.lossPct)
                                   }
                                 >
                                   {fm.loss(net.lossPct).text}
