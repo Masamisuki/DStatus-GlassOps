@@ -338,7 +338,7 @@ export function NetworkQualityPage() {
   return (
     <div className="space-y-4">
       {/* 极简开放式单行顶栏：标题摘要 + 时间窗；平时零冗余大横幅，点击行内任意走势格即原地切换回看 */}
-      <section className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200/80 dark:border-zinc-800/80 pb-3.5">
+      <section className="ds-nq-head flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200/80 dark:border-zinc-800/80 pb-3.5">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
           <h1 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
             网络质量
@@ -483,7 +483,7 @@ export function NetworkQualityPage() {
       )}
 
       {/* 无框单行控制栏（对比按钮常驻定宽零顶歪，次级开关轻量化） */}
-      <section aria-label="看板筛选与视图" className="flex flex-wrap items-center justify-between gap-2">
+      <section aria-label="看板筛选与视图" className="ds-nq-toolbar flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="relative">
             <input

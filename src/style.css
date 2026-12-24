@@ -359,6 +359,69 @@ html[data-glass-bg="off"] .ds-glass-bg::before {
   color: #ffffff;
 }
 
+/* 网络质量页标题行+工具栏：控件原为透明底+淡边框/淡字，直接浮在壁纸上，
+   亮壁纸（尤其深色模式）下整排像消失。给控件加玻璃实底+近黑/近白字，
+   选中态（bg-white/bg-zinc-900）与琥珀激活态（bg-amber-500/15）保持原样。 */
+.ds-nq-head button:not(.bg-white):not(.bg-zinc-900):not(.bg-amber-500\/15),
+.ds-nq-head select,
+.ds-nq-head input,
+.ds-nq-toolbar button:not(.bg-white):not(.bg-zinc-900):not(.bg-amber-500\/15),
+.ds-nq-toolbar select,
+.ds-nq-toolbar input {
+  background-color: var(--glass-light-control);
+  border-color: var(--glass-light-border);
+  color: rgba(24, 24, 27, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+[data-color-mode="dark"] .ds-nq-head button:not(.bg-white):not(.bg-zinc-900):not(.bg-amber-500\/15),
+[data-color-mode="dark"] .ds-nq-head select,
+[data-color-mode="dark"] .ds-nq-head input,
+[data-color-mode="dark"] .ds-nq-toolbar button:not(.bg-white):not(.bg-zinc-900):not(.bg-amber-500\/15),
+[data-color-mode="dark"] .ds-nq-toolbar select,
+[data-color-mode="dark"] .ds-nq-toolbar input {
+  background-color: var(--glass-dark-control);
+  border-color: var(--glass-dark-border);
+  color: rgba(255, 255, 255, 0.92);
+}
+.ds-nq-head button:disabled,
+.ds-nq-toolbar button:disabled {
+  opacity: 0.55;
+}
+.ds-nq-toolbar input::placeholder {
+  color: rgba(24, 24, 27, 0.55);
+}
+[data-color-mode="dark"] .ds-nq-toolbar input::placeholder {
+  color: rgba(255, 255, 255, 0.6);
+}
+.ds-nq-toolbar kbd {
+  border-color: var(--glass-light-border);
+  color: rgba(24, 24, 27, 0.7);
+}
+[data-color-mode="dark"] .ds-nq-toolbar kbd {
+  border-color: var(--glass-dark-border);
+  color: rgba(255, 255, 255, 0.75);
+}
+/* 标题行统计字：浮在壁纸上，加阴影并加深/提亮 */
+.ds-nq-head h1,
+.ds-nq-head .text-zinc-500,
+.ds-nq-head .text-zinc-400 {
+  text-shadow: 0 1px 8px rgba(255,255,255,0.75), 0 1px 2px rgba(255,255,255,0.9);
+}
+.ds-nq-head .text-zinc-500,
+.ds-nq-head .text-zinc-400 {
+  color: rgba(39, 39, 42, 0.85);
+}
+[data-color-mode="dark"] .ds-nq-head h1,
+[data-color-mode="dark"] .ds-nq-head .text-zinc-500,
+[data-color-mode="dark"] .ds-nq-head .text-zinc-400 {
+  text-shadow: 0 1px 8px rgba(0,0,0,0.65), 0 1px 2px rgba(0,0,0,0.8);
+}
+[data-color-mode="dark"] .ds-nq-head .text-zinc-500,
+[data-color-mode="dark"] .ds-nq-head .text-zinc-400 {
+  color: rgba(255, 255, 255, 0.85);
+}
+
 /* 内部小控件（分段选择器/输入框底）随玻璃调性着色，避免灰块破坏质感 */
 .ds-surface .bg-zinc-50,
 .ds-popover .bg-zinc-50 {
