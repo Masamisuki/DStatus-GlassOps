@@ -254,8 +254,9 @@
     radial-gradient(ellipse 60% 50% at 96% 4%, rgba(99, 102, 241, 0.14), transparent 62%),
     linear-gradient(155deg, #0a1420 0%, #0d1526 50%, #0a1a1c 100%);
 }
+/* 深色模式壁纸不压暗：与浅色同一亮度（仅卡片保持深色） */
 [data-color-mode="dark"] .ds-glass-bg::before {
-  filter: brightness(0.34) saturate(0.85) contrast(1.1);
+  filter: saturate(1.12) contrast(1.02);
 }
 [data-color-mode="dark"] .ds-glass-bg::after {
   opacity: 0.16;
