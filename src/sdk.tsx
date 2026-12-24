@@ -205,6 +205,8 @@ interface ThemeUserSettings {
   overviewShowExpiry: boolean;
   /** 手动价格覆盖：节点名 -> 显示原文（如 $0.79/月），来自 priceOverrides 设置解析 */
   priceOverrides: Record<string, string>;
+  /** 自定义厂商图标：节点名 -> 图标 URL，来自 customProviderIcons 设置解析，优先于自动匹配 */
+  customProviderIcons: Record<string, string>;
 }
 
 /** 各玻璃预设对应的强调色，供 accentColor 缺省时回退 */
@@ -270,6 +272,23 @@ function parsePriceOverrides(raw: unknown): Record<string, string> {
   return out;
 }
 
+/**
+ * 解析自定义厂商图标设置：每条「节点名=图标URL」，分号或换行分隔。
+ * data:image 地址本身含分号（;base64,），只在「分号后紧跟下一条 节点名=https://|data:image/」时才切分。
+ */
+function parseCustomProviderIcons(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = Object.create(null);
+  if (typeof raw !== "string") return out;
+  for (const part of raw.split(/\s*[;；\n\r]+\s*(?=[^=;；\n\r]+=(?:https:\/\/|data:image\/))/)) {
+    const eq = part.indexOf("=");
+    if (eq <= 0) continue;
+    const name = part.slice(0, eq).trim();
+    const url = part.slice(eq + 1).trim();
+    if (name && url && isSafeBackgroundUrl(url)) out[name] = url;
+  }
+  return out;
+}
+
 /** 从 configuration.themeSettings 读取主题自定义配置（带类型安全默认值） */
 export function useThemeSettings(): ThemeUserSettings {
   const cfg = useConfig();
@@ -319,7 +338,8 @@ export function useThemeSettings(): ThemeUserSettings {
       overviewShowTrafficQuota: raw.overviewShowTrafficQuota === true,
       overviewShowAvgCpu: raw.overviewShowAvgCpu === true,
       overviewShowExpiry: raw.overviewShowExpiry === true,
-      priceOverrides: parsePriceOverrides(raw.priceOverrides)
+      priceOverrides: parsePriceOverrides(raw.priceOverrides),
+      customProviderIcons: parseCustomProviderIcons(raw.customProviderIcons)
     };
   }, [
     raw.glassPreset,
@@ -345,7 +365,8 @@ export function useThemeSettings(): ThemeUserSettings {
     raw.overviewShowTrafficQuota,
     raw.overviewShowAvgCpu,
     raw.overviewShowExpiry,
-    raw.priceOverrides
+    raw.priceOverrides,
+    raw.customProviderIcons
   ]);
 }
 

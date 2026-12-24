@@ -12,9 +12,14 @@
 
 ## 安装
 
-1. 下载 [glassops-dstatus-2.11.7.zip](downloads/glassops-dstatus-2.11.7.zip)。
+1. 下载 [glassops-dstatus-2.12.0.zip](downloads/glassops-dstatus-2.12.0.zip)。
 2. 在支持主题 SDK 的 DStatus 主控（Web 2.26.12.009 或以上）后台「插件」中选择「上传自制主题」，上传 ZIP。
 3. 点击「预览」检查首页、节点详情、网络质量和服务状态，再按需「启用」。浏览器访问 `?ds_theme=off` 可以查看官方前台。
+
+## v2.12.0 更新
+
+- 厂商图标库从 5 家扩充到 71 家（移植 Komari 主题厂商库，按节点名关键词自动匹配，图标内嵌不请求第三方）：WAWO、NewNB、NexRoute、PPFlight、Cloudnium、Vultr、Akamai (Linode)、DigitalOcean、Amazon AWS、Google Cloud、Microsoft Azure、Cloudflare、Hetzner、OVHcloud、Contabo、Oracle Cloud、IBM Cloud、Scaleway、腾讯云、阿里云、华为云、China Mobile (CMI)、China Unicom、China Telecom、RackNerd、GreenCloudVPS、HostHatch、HostDare、VirMach、Servarica、ByteVirt、SpartanHost、LightNode、Netcup、Time4VPS、Aeza、PQ.Hosting、V.PS (xTom)、DMIT、Akile、Misaka、Cloudie、GigsGigsCloud、Evolution Host、NexusBytes、HostSlick、BuyVM、BandwagonHost、ColoCrossing、Path.net、Alice Networks、Psychz Networks、M247、Zenlayer、Leaseweb、Gcore、Kamatera、Clouvider、InterServer、CloudCone、Crunchbits、AlphaVPS、WebHorizon、TerraHost、Advin Servers、DataPacket、Hivelocity、WorldStream、HostPapa、Hytron、Hurricane Electric。其中 64 家为真实图标（simple-icons / 官网 favicon），中国移动、中国联通、Cloudie、BandwagonHost、M247、TerraHost、Hivelocity 暂无图标，显示首字母占位。
+- 新增 `customProviderIcons` 自定义厂商图标设置（`节点名=图标URL`，分号分隔）：没有自动图标或想换图标的节点，站长填图床 https 直链即可显示在首页卡片、列表与详情标题，优先于自动匹配；主题设置不支持上传文件，只能填 URL。访客浏览器会直接请求该图床（泄露 IP 与来源），设置内容公开下发。
 
 ## v2.11.7 更新
 
