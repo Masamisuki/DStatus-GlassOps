@@ -870,3 +870,41 @@ html[data-reduced-motion="on"] .ds-surface {
 [data-color-mode="dark"] .ds-footer-readable .text-zinc-600 {
   color: rgba(255, 255, 255, 0.85);
 }
+
+/* 自绘复选框（线路选择等）：显式实底+对勾，不依赖 Tailwind 工具类叠加
+   （深色下 bg-zinc-900 与 dark:bg-zinc-100 叠加时实底未绘制，只剩黑勾看不出选中） */
+.ds-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  border: 1.5px solid #a1a1aa;
+  background-color: transparent;
+  color: transparent;
+}
+.ds-check.ds-check-on {
+  border-color: #18181b;
+  background-color: #18181b;
+  color: #ffffff;
+}
+[data-color-mode="dark"] .ds-check {
+  border-color: #71717a;
+}
+[data-color-mode="dark"] .ds-check.ds-check-on {
+  border-color: #f4f4f5;
+  background-color: #f4f4f5;
+  color: #09090b;
+}
+/* 原生复选框：统一尺寸与 accent 色，明暗都保证选中实底+对勾可见 */
+input[type="checkbox"].ds-checkbox {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  accent-color: #18181b;
+}
+[data-color-mode="dark"] input[type="checkbox"].ds-checkbox {
+  accent-color: #f4f4f5;
+}

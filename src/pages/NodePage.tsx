@@ -1212,7 +1212,7 @@ function NodeNetworkTab({
                 type="checkbox"
                 checked={connectNulls}
                 onChange={(e) => ds.preferences.nodeNetworkConnectNulls.set(e.target.checked)}
-                className="accent-zinc-900 dark:accent-zinc-100"
+                className="ds-checkbox cursor-pointer"
               />
               <span>桥接断点</span>
             </label>
@@ -1405,13 +1405,23 @@ function NodeNetworkTab({
                                     }`}
                                   >
                                     <span
-                                      className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] border text-[9px] leading-none ${
-                                        active
-                                          ? "border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950"
-                                          : "border-zinc-300 dark:border-zinc-700"
-                                      }`}
+                                      className={`ds-check ${active ? "ds-check-on" : ""}`}
+                                      aria-hidden="true"
                                     >
-                                      {active ? "✓" : ""}
+                                      {active && (
+                                        <svg
+                                          width="11"
+                                          height="11"
+                                          viewBox="0 0 12 12"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          strokeWidth="2.2"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                        >
+                                          <path d="M2 6.5 4.8 9 10 3" />
+                                        </svg>
+                                      )}
                                     </span>
                                     <span
                                       className="h-2 w-2 shrink-0 rounded-full"

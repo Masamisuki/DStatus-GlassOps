@@ -952,7 +952,7 @@ export function NqTargetModal({
                                 disabled={disabledPick}
                                 onChange={() => togglePick(item.sid)}
                                 aria-label={`叠加 ${item.name} 曲线`}
-                                className="accent-zinc-900 dark:accent-zinc-100 cursor-pointer disabled:opacity-40"
+                                className="ds-checkbox cursor-pointer disabled:opacity-40"
                               />
                             </td>
                             <td className="px-2 py-2">

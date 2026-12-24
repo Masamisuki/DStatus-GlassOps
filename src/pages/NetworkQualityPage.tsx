@@ -831,7 +831,7 @@ export function NetworkQualityPage() {
                               onClick={(e) => e.stopPropagation()}
                               onChange={() => toggleCompareSid(node.sid)}
                               aria-label={`选择 ${node.name} 参与对比`}
-                              className="accent-zinc-900 dark:accent-zinc-100 cursor-pointer"
+                              className="ds-checkbox cursor-pointer"
                             />
                             <RegionIcon region={node.region} size="sm" />
                             <div className="min-w-0">

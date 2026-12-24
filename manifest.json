@@ -4,7 +4,7 @@
   "id": "glassops-dstatus",
   "name": "GlassOps for DStatus",
   "description": "移植自 Komari GlassOps 的毛玻璃运维主题：青蓝渐变网格背景、通透玻璃卡片、WebGL 写实昼夜地球（原版线性光照与色调映射、真实太阳直射点、NASA 城市灯火、大气辉光，2D 回退）；首页对齐原版「左指标卡+地区快筛、右大地球向下延伸至节点区」的紧凑层叠布局，总览卡片逐张可开关并按自定义顺序排列（默认六卡：内存用量 / 剩余价值 / 实时上行 · 硬盘用量 / 累计流量 / 实时下行），地球标记用国旗（DOM 图层，兼容 Safari）；4 套玻璃预设、四档卡片尺寸（迷你卡三网分行延迟/丢包与原版等高色带）与模糊/背景/动效可调，覆盖首页、节点、网络质量、服务状态四页。",
-  "version": "2.12.4",
+  "version": "2.12.5",
   "author": "基于 Schmidttt/komari-glassops (MIT) 视觉移植",
   "license": "MIT",
   "engines": {
