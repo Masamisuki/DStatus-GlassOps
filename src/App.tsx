@@ -195,7 +195,7 @@ export function App() {
                       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
                         active
                           ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50"
-                          : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/70 dark:hover:bg-zinc-900 hover:text-zinc-950 dark:hover:text-zinc-100"
+                          : "ds-header-link hover:bg-zinc-100/70 dark:hover:bg-zinc-900"
                       }`}
                     >
                       {item.icon && <SdkIcon name={item.icon} size={13} className="opacity-75" />}
@@ -222,7 +222,7 @@ export function App() {
                 <a
                   href={logoutHref}
                   data-reload=""
-                  className="hidden sm:inline-flex h-8 items-center rounded-lg px-2 text-xs text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
+                  className="ds-header-link hidden sm:inline-flex h-8 items-center rounded-lg px-2 text-xs transition-colors"
                 >
                   退出
                 </a>
@@ -260,7 +260,7 @@ export function App() {
                     className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium @max-[13.5rem]:px-1 ${
                       active
                         ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50"
-                        : "text-zinc-600 dark:text-zinc-400"
+                        : "ds-header-link"
                     }`}
                   >
                     {item.icon && <SdkIcon name={item.icon} size={12} className="opacity-70 @max-[16.5rem]:hidden" />}
@@ -282,7 +282,7 @@ export function App() {
                   <a
                     href={logoutHref}
                     data-reload=""
-                    className="whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
+                    className="ds-header-link whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] transition-colors"
                   >
                     退出
                   </a>

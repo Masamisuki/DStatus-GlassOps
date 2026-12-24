@@ -343,6 +343,22 @@ html[data-glass-bg="off"] .ds-glass-bg::before {
   text-shadow: 0 1px 8px rgba(0,0,0,0.55), 0 1px 2px rgba(0,0,0,0.7);
 }
 
+/* 顶栏未选中导航/退出：透明底压亮壁纸时灰字看不清，改近黑/近白+强阴影（选中态与实底按钮不变） */
+.ds-header-bar .ds-header-link {
+  color: rgba(24, 24, 27, 0.92);
+  text-shadow: 0 1px 8px rgba(255,255,255,0.75), 0 1px 2px rgba(255,255,255,0.9);
+}
+.ds-header-bar .ds-header-link:hover {
+  color: #09090b;
+}
+[data-color-mode="dark"] .ds-header-bar .ds-header-link {
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 1px 8px rgba(0,0,0,0.65), 0 1px 2px rgba(0,0,0,0.8);
+}
+[data-color-mode="dark"] .ds-header-bar .ds-header-link:hover {
+  color: #ffffff;
+}
+
 /* 内部小控件（分段选择器/输入框底）随玻璃调性着色，避免灰块破坏质感 */
 .ds-surface .bg-zinc-50,
 .ds-popover .bg-zinc-50 {
