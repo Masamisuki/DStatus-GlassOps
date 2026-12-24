@@ -76,20 +76,20 @@ function miniLatencyColor(ms: number): string {
 /** 数值文字按档变色（对齐用户 Komari 主题）：延迟 ≤60/100/160/200 五档，丢包 ≤1/3/6/9 五档 */
 function latencyToneClass(ms: number | null): string {
   if (ms === null) return "text-zinc-400 dark:text-zinc-500";
-  if (ms <= 60) return "text-[var(--signal-1)]";
-  if (ms <= 100) return "text-[var(--signal-2)]";
-  if (ms <= 160) return "text-[var(--signal-3)]";
-  if (ms <= 200) return "text-[var(--signal-4)]";
-  return "text-[var(--signal-5)]";
+  if (ms <= 60) return "text-[var(--signal-text-1)]";
+  if (ms <= 100) return "text-[var(--signal-text-2)]";
+  if (ms <= 160) return "text-[var(--signal-text-3)]";
+  if (ms <= 200) return "text-[var(--signal-text-4)]";
+  return "text-[var(--signal-text-5)]";
 }
 
 function lossToneClass(loss: number | null): string {
   if (loss === null) return "text-zinc-400 dark:text-zinc-500";
-  if (loss <= 1) return "text-[var(--signal-1)]";
-  if (loss <= 3) return "text-[var(--signal-2)]";
-  if (loss <= 6) return "text-[var(--signal-3)]";
-  if (loss <= 9) return "text-[var(--signal-4)]";
-  return "text-[var(--signal-5)]";
+  if (loss <= 1) return "text-[var(--signal-text-1)]";
+  if (loss <= 3) return "text-[var(--signal-text-2)]";
+  if (loss <= 6) return "text-[var(--signal-text-3)]";
+  if (loss <= 9) return "text-[var(--signal-text-4)]";
+  return "text-[var(--signal-text-5)]";
 }
 
 /** 丢包格子与丢包数字同档同色（Komari 五档 signal） */

@@ -324,8 +324,8 @@ export function App() {
 
       {/* 页脚：遵循 showFooter、站点自定义链接/图标、版本号与 branding.showDStatusLink */}
       {showFooter && (
-        <footer className="border-t border-zinc-200/80 dark:border-zinc-800/80 py-6">
-          <div className={`mx-auto flex w-full ${shellMaxW} flex-col gap-3 ${shellPadX} text-xs text-zinc-500 dark:text-zinc-400 sm:flex-row sm:items-center sm:justify-between`}>
+        <footer className="ds-footer-readable border-t border-zinc-300/70 dark:border-zinc-700/70 py-6">
+          <div className={`mx-auto flex w-full ${shellMaxW} flex-col gap-3 ${shellPadX} text-xs font-medium text-zinc-700 dark:text-zinc-300 sm:flex-row sm:items-center sm:justify-between`}>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
               {!isStandalone && cfg.footer.showFooter !== false && (
                 <a
@@ -372,7 +372,7 @@ export function App() {
                 cfg.footer.showFooter !== false &&
                 cfg.footer.showVersion &&
                 cfg.site.version && (
-                  <span className="font-mono text-[11px] text-zinc-400 dark:text-zinc-500">
+                  <span className="font-mono text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
                     v{cfg.site.version}
                   </span>
                 )}

@@ -38,6 +38,12 @@
   --signal-3: #a3e635;
   --signal-4: #facc15;
   --signal-5: #f43f5e;
+  /* 数值文字色：浅色下黄绿/黄档加深保对比，格子仍用上面的亮色 */
+  --signal-text-1: #059669;
+  --signal-text-2: #4ade80;
+  --signal-text-3: #65a30d;
+  --signal-text-4: #d97706;
+  --signal-text-5: #f43f5e;
 
   --ds-globe-hi: #e8f4f0;
   --ds-globe-mid: #cfe4dd;
@@ -147,6 +153,11 @@
   --signal-3: #a3e635;
   --signal-4: #fde047;
   --signal-5: #fb7185;
+  --signal-text-1: #10b981;
+  --signal-text-2: #4ade80;
+  --signal-text-3: #a3e635;
+  --signal-text-4: #fde047;
+  --signal-text-5: #fb7185;
 
   --ds-globe-hi: #2a2f3a;
   --ds-globe-mid: #171d2b;
@@ -599,4 +610,12 @@ html[data-reduced-motion="on"] .ds-surface {
     -webkit-mask-image: linear-gradient(to bottom, #000 58%, rgb(0 0 0 / 0.55) 82%, transparent 99%);
     mask-image: linear-gradient(to bottom, #000 58%, rgb(0 0 0 / 0.55) 82%, transparent 99%);
   }
+}
+
+/* 页脚文字：自定义背景上提高对比，亮暗都可读 */
+.ds-footer-readable {
+  text-shadow: 0 1px 2px rgb(255 255 255 / 0.65), 0 0 8px rgb(255 255 255 / 0.45);
+}
+[data-color-mode="dark"] .ds-footer-readable {
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.7), 0 0 8px rgb(0 0 0 / 0.5);
 }

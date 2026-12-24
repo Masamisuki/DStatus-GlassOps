@@ -495,11 +495,11 @@ export function signalLossTier(lossPct: number | null | undefined): 1 | 2 | 3 | 
 
 // 字面量类名表（Tailwind 扫描不到模板拼接的类名，必须整串出现）
 const SIGNAL_TEXT_CLASS: Record<1 | 2 | 3 | 4 | 5, string> = {
-  1: "text-[var(--signal-1)]",
-  2: "text-[var(--signal-2)]",
-  3: "text-[var(--signal-3)]",
-  4: "text-[var(--signal-4)]",
-  5: "text-[var(--signal-5)]"
+  1: "text-[var(--signal-text-1)]",
+  2: "text-[var(--signal-text-2)]",
+  3: "text-[var(--signal-text-3)]",
+  4: "text-[var(--signal-text-4)]",
+  5: "text-[var(--signal-text-5)]"
 };
 
 /** 延迟数值文字五档色类（无数据中性灰） */
