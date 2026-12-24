@@ -1341,7 +1341,7 @@ export function HomePage() {
       {/* 节点区整块位于地球之上：桌面端首页地球会向下延伸到节点卡片背后（对齐原版层叠效果） */}
       <div className="relative z-10 space-y-3">
       {/* 极简无框单行目录控制栏（高级筛选按需展开，默认零噪声直出节点） */}
-      <section aria-label="节点筛选与排序" className="space-y-2.5">
+      <section aria-label="节点筛选与排序" className="ds-home-toolbar space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           {/* 左：节点标题 + 清爽分组切换 */}
           <div className="ds-no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible">
@@ -1401,7 +1401,7 @@ export function HomePage() {
               )}
             </div>
 
-            <div className="inline-flex h-8 items-center rounded-lg border border-zinc-200/90 dark:border-zinc-800 bg-transparent text-xs">
+            <div className="ds-home-seg inline-flex h-8 items-center rounded-lg border border-zinc-200/90 dark:border-zinc-800 bg-transparent text-xs">
               <select
                 aria-label="排序方式"
                 value={homeSort.by}
@@ -1455,7 +1455,7 @@ export function HomePage() {
             </button>
 
             {cfg.home.networkHasTargets && (
-              <div className="inline-flex h-8 items-center rounded-lg border border-zinc-200/90 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/60 p-0.5 text-[11px]">
+              <div className="ds-home-seg inline-flex h-8 items-center rounded-lg border border-zinc-200/90 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/60 p-0.5 text-[11px]">
                 <button
                   type="button"
                   onClick={() => ds.preferences.homeNetwork.set("isp")}
@@ -1481,7 +1481,7 @@ export function HomePage() {
               </div>
             )}
 
-            <div className="inline-flex h-8 items-center rounded-lg border border-zinc-200/90 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/60 p-0.5">
+            <div className="ds-home-seg inline-flex h-8 items-center rounded-lg border border-zinc-200/90 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/60 p-0.5">
               <button
                 type="button"
                 onClick={() => ds.preferences.homeView.set("card")}

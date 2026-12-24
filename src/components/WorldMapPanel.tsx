@@ -1172,7 +1172,7 @@ export function WorldMapPanel({
   ) : null;
 
   const modeSwitcher = can3d ? (
-    <div className="pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-md border border-zinc-400/25 dark:border-white/10 bg-white/75 dark:bg-zinc-900/55 backdrop-blur-md p-0.5 text-[10px]">
+    <div className="ds-map-mode pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-md border p-0.5 text-[10px]">
       <button
         type="button"
         aria-pressed={viewMode === "3d"}
@@ -1410,7 +1410,7 @@ export function RegionFilterStrip({
   return (
     <nav
       aria-label="按地区筛选"
-      className={`ds-no-scrollbar flex w-full items-center gap-1.5 ${
+      className={`ds-region-strip ds-no-scrollbar flex w-full items-center gap-1.5 ${
         wrapMobile
           ? "flex-wrap justify-center overflow-visible"
           : `overflow-x-auto sm:flex-wrap sm:overflow-visible ${

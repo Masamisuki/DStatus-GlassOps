@@ -449,6 +449,142 @@ html[data-glass-bg="off"] .ds-glass-bg::before {
   color: rgba(255, 255, 255, 0.85);
 }
 
+/* 首页节点工具栏：同网络质量页（v2.12.2/2.12.3）——控件原为透明底+淡字浮在壁纸上，
+   亮壁纸下「节点 N / 默认分组 / 搜索 placeholder / 综合」等看不清。
+   玻璃实底+近黑/近白字；小控件绝不加 backdrop-filter（iOS Safari 首帧吞同排元素）。 */
+.ds-home-toolbar {
+  transform: translateZ(0);
+}
+/* 标题「节点 N」：浮在壁纸上，阴影+计数加深/提亮 */
+.ds-home-toolbar h2 {
+  text-shadow: 0 1px 8px rgba(255,255,255,0.75), 0 1px 2px rgba(255,255,255,0.9);
+}
+.ds-home-toolbar h2 .text-zinc-400 {
+  color: rgba(39, 39, 42, 0.85);
+}
+[data-color-mode="dark"] .ds-home-toolbar h2 {
+  text-shadow: 0 1px 8px rgba(0,0,0,0.65), 0 1px 2px rgba(0,0,0,0.8);
+}
+[data-color-mode="dark"] .ds-home-toolbar h2 .text-zinc-400 {
+  color: rgba(255, 255, 255, 0.85);
+}
+/* 未选中控件（分组 pill / 筛选 / 搜索框）：玻璃实底。
+   选中态 bg-zinc-900（浅）/ dark:bg-zinc-100（深）与分段内按钮排除在外。 */
+.ds-home-toolbar button:not(.bg-zinc-900):not(.dark\:bg-zinc-100),
+.ds-home-toolbar input {
+  background-color: var(--glass-light-control);
+  border-color: var(--glass-light-border);
+  color: rgba(24, 24, 27, 0.92);
+}
+[data-color-mode="dark"] .ds-home-toolbar button:not(.bg-zinc-900):not(.dark\:bg-zinc-100),
+[data-color-mode="dark"] .ds-home-toolbar input {
+  background-color: var(--glass-dark-control);
+  border-color: var(--glass-dark-border);
+  color: rgba(255, 255, 255, 0.92);
+}
+.ds-home-toolbar button:not(.bg-zinc-900):not(.dark\:bg-zinc-100):hover {
+  background-color: color-mix(in srgb, var(--glass-light-control) 82%, white);
+}
+[data-color-mode="dark"] .ds-home-toolbar button:not(.bg-zinc-900):not(.dark\:bg-zinc-100):hover {
+  background-color: color-mix(in srgb, var(--glass-dark-control) 82%, white);
+}
+.ds-home-toolbar .ds-home-seg button:not(.bg-white):hover,
+.ds-home-toolbar .ds-surface button:not(.bg-zinc-900):not(.dark\:bg-zinc-100):hover {
+  background-color: rgba(24, 24, 27, 0.08);
+}
+[data-color-mode="dark"] .ds-home-toolbar .ds-home-seg button:not(.bg-white):hover,
+[data-color-mode="dark"] .ds-home-toolbar .ds-surface button:not(.bg-zinc-900):not(.dark\:bg-zinc-100):hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+.ds-home-toolbar input::placeholder {
+  color: rgba(24, 24, 27, 0.55);
+}
+[data-color-mode="dark"] .ds-home-toolbar input::placeholder {
+  color: rgba(255, 255, 255, 0.6);
+}
+.ds-home-toolbar kbd {
+  border-color: var(--glass-light-border);
+  color: rgba(24, 24, 27, 0.7);
+}
+[data-color-mode="dark"] .ds-home-toolbar kbd {
+  border-color: var(--glass-dark-border);
+  color: rgba(255, 255, 255, 0.75);
+}
+/* 分段容器（排序 / 三网·综合 / 卡片·列表）：容器玻璃实底，内部控件透明，
+   选中态显式实底，不靠 dark: 变体顺序 */
+.ds-home-toolbar .ds-home-seg {
+  background-color: var(--glass-light-control);
+  border-color: var(--glass-light-border);
+}
+[data-color-mode="dark"] .ds-home-toolbar .ds-home-seg {
+  background-color: var(--glass-dark-control);
+  border-color: var(--glass-dark-border);
+}
+.ds-home-toolbar .ds-home-seg button:not(.bg-white),
+.ds-home-toolbar .ds-home-seg select {
+  background-color: transparent;
+  color: rgba(24, 24, 27, 0.85);
+}
+[data-color-mode="dark"] .ds-home-toolbar .ds-home-seg button:not(.bg-white),
+[data-color-mode="dark"] .ds-home-toolbar .ds-home-seg select {
+  background-color: transparent;
+  color: rgba(255, 255, 255, 0.85);
+}
+.ds-home-toolbar .ds-home-seg button.bg-white {
+  background-color: #ffffff;
+  color: #09090b;
+}
+[data-color-mode="dark"] .ds-home-toolbar .ds-home-seg button.bg-white {
+  background-color: rgba(82, 82, 91, 0.95);
+  color: #fafafa;
+}
+/* 高级筛选展开面板本身是 ds-surface 实底，内部未选中 pill 不再叠一层实底 */
+.ds-home-toolbar .ds-surface button:not(.bg-zinc-900):not(.dark\:bg-zinc-100) {
+  background-color: transparent;
+}
+
+/* 地区快筛 pill：底色已有，计数淡字加深；展开/收起按钮原透明底改玻璃实底 */
+.ds-region-strip .text-zinc-400 {
+  color: rgba(39, 39, 42, 0.75);
+}
+[data-color-mode="dark"] .ds-region-strip .text-zinc-400 {
+  color: rgba(255, 255, 255, 0.75);
+}
+.ds-region-strip > button.border-zinc-200\/80 {
+  background-color: var(--glass-light-control);
+  border-color: var(--glass-light-border);
+  color: rgba(24, 24, 27, 0.92);
+}
+[data-color-mode="dark"] .ds-region-strip > button.border-zinc-200\/80 {
+  background-color: var(--glass-dark-control);
+  border-color: var(--glass-dark-border);
+  color: rgba(255, 255, 255, 0.92);
+}
+
+/* 地球 3D/2D 切换：玻璃实底+近黑/近白字，去掉小控件 backdrop-filter */
+.ds-map-mode {
+  background-color: var(--glass-light-control);
+  border-color: var(--glass-light-border);
+}
+.ds-map-mode button {
+  color: rgba(24, 24, 27, 0.8);
+}
+.ds-map-mode button[aria-pressed="true"] {
+  background-color: rgba(255, 255, 255, 0.9);
+  color: #09090b;
+}
+[data-color-mode="dark"] .ds-map-mode {
+  background-color: var(--glass-dark-control);
+  border-color: var(--glass-dark-border);
+}
+[data-color-mode="dark"] .ds-map-mode button {
+  color: rgba(255, 255, 255, 0.8);
+}
+[data-color-mode="dark"] .ds-map-mode button[aria-pressed="true"] {
+  background-color: rgba(82, 82, 91, 0.95);
+  color: #fafafa;
+}
+
 /* 内部小控件（分段选择器/输入框底）随玻璃调性着色，避免灰块破坏质感 */
 .ds-surface .bg-zinc-50,
 .ds-popover .bg-zinc-50 {
@@ -723,8 +859,14 @@ html[data-reduced-motion="on"] .ds-surface {
 
 /* 页脚文字：自定义背景上提高对比，亮暗都可读 */
 .ds-footer-readable {
-  text-shadow: 0 1px 2px rgb(255 255 255 / 0.65), 0 0 8px rgb(255 255 255 / 0.45);
+  text-shadow: 0 1px 8px rgb(255 255 255 / 0.75), 0 1px 2px rgb(255 255 255 / 0.9);
+}
+.ds-footer-readable .text-zinc-600 {
+  color: rgba(39, 39, 42, 0.9);
 }
 [data-color-mode="dark"] .ds-footer-readable {
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.7), 0 0 8px rgb(0 0 0 / 0.5);
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.65), 0 1px 2px rgb(0 0 0 / 0.8);
+}
+[data-color-mode="dark"] .ds-footer-readable .text-zinc-600 {
+  color: rgba(255, 255, 255, 0.85);
 }
