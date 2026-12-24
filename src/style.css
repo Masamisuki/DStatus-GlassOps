@@ -329,16 +329,18 @@ html[data-glass-bg="off"] .ds-glass-bg::before {
 /* 顶栏透明：背景图直接透出，仅轻微模糊+文字阴影保可读性，无实底/边框/投影 */
 .ds-header-bar {
   background-color: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   border-color: transparent;
   box-shadow: none;
+  text-shadow: 0 1px 8px rgba(255,255,255,0.65), 0 1px 2px rgba(255,255,255,0.8);
 }
 
 [data-color-mode="dark"] .ds-header-bar {
   background-color: transparent;
   border-color: transparent;
   box-shadow: none;
+  text-shadow: 0 1px 8px rgba(0,0,0,0.55), 0 1px 2px rgba(0,0,0,0.7);
 }
 
 /* 内部小控件（分段选择器/输入框底）随玻璃调性着色，避免灰块破坏质感 */

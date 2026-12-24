@@ -12,9 +12,13 @@
 
 ## 安装
 
-1. 下载 [glassops-dstatus-2.11.5.zip](downloads/glassops-dstatus-2.11.5.zip)。
+1. 下载 [glassops-dstatus-2.11.6.zip](downloads/glassops-dstatus-2.11.6.zip)。
 2. 在支持主题 SDK 的 DStatus 主控（Web 2.26.12.009 或以上）后台「插件」中选择「上传自制主题」，上传 ZIP。
 3. 点击「预览」检查首页、节点详情、网络质量和服务状态，再按需「启用」。浏览器访问 `?ds_theme=off` 可以查看官方前台。
+
+## v2.11.6 更新
+
+- 顶栏恢复透明底 + 6px 毛玻璃模糊 + 文字阴影，深色模式亮壁纸上导航文字更清晰。
 
 ## v2.11.5 更新
 
