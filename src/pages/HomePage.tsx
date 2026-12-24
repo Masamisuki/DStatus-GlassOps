@@ -361,22 +361,6 @@ const healthTitle = node.online ? "在线" : "离线";
   const compact = size === "compact" || size === "mini";
   const visibleTags = tagsExpanded ? node.tags : node.tags.slice(0, 3);
   const hiddenTagCount = Math.max(0, node.tags.length - visibleTags.length);
-  const pinButton = (
-    <button
-      type="button"
-      onClick={() => onTogglePin(node.sid)}
-      title={pinned ? "取消本机置顶" : "本机置顶此节点"}
-      aria-label={pinned ? "取消置顶" : "置顶"}
-      aria-pressed={pinned}
-      className={`h-5.5 w-5.5 rounded-md text-[11px] transition-[color,background-color,border-color,opacity] cursor-pointer ${
-        pinned
-          ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 opacity-100"
-          : "text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
-      }`}
-    >
-      ★
-    </button>
-  );
 
   // ---- mini 卡片：参考 Komari GlassOps 的迷你卡（2×2 指标 + 三格状态面板 + 延迟/丢包摘要）----
   if (size === "mini") {
@@ -429,7 +413,6 @@ const healthTitle = node.online ? "在线" : "离线";
           <div className="flex shrink-0 items-center gap-1.5">
             <OsIcon os={node.os} size="sm" />
             <RegionIcon region={node.region} size="md" title={fm.region(node.region, "short").text} />
-            {pinButton}
           </div>
         </div>
 
@@ -807,7 +790,6 @@ const healthTitle = node.online ? "在线" : "离线";
             showExpiry={showFields.expireTime}
             variant="card"
           />
-          {pinButton}
         </div>
       </div>
 
@@ -2019,20 +2001,6 @@ const healthTitle = node.online ? "在线" : "离线";
                             showExpiry={cfg.home.fields.expireTime}
                           />
                         ) : null}
-                        <button
-                          type="button"
-                          onClick={() => ds.preferences.pinned.toggle(node.sid)}
-                          title={isPinned ? "取消本机置顶" : "本机置顶此节点"}
-                          aria-label={isPinned ? "取消置顶" : "置顶"}
-                          aria-pressed={isPinned}
-                          className={`cursor-pointer text-xs transition-colors ${
-                            isPinned
-                              ? "text-zinc-900 dark:text-zinc-100"
-                              : "text-zinc-300 dark:text-zinc-600 hover:text-zinc-600 dark:hover:text-zinc-400"
-                          }`}
-                        >
-                          ★
-                        </button>
                       </div>
                     </td>
                   </tr>

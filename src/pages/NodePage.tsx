@@ -2615,17 +2615,6 @@ export function NodePage({ sid }: { sid: string }) {
                 )}
               </span>
             )}
-            <button
-              type="button"
-              onClick={() => ds.preferences.pinned.toggle(sid)}
-              className={`inline-flex h-8 w-[82px] items-center justify-center rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
-                pinned
-                  ? "border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950"
-                  : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"
-              }`}
-            >
-              {pinned ? "★ 已置顶" : "☆ 置顶"}
-            </button>
             {valueRes.availability === "ok" && valueRes.data?.state === "ready" && (
               <span className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-2.5 py-1 text-xs text-zinc-700 dark:text-zinc-300 tabular-nums">
                 <span>剩余价值</span>
