@@ -360,8 +360,16 @@ html[data-glass-bg="off"] .ds-glass-bg::before {
 }
 
 /* 网络质量页标题行+工具栏：控件原为透明底+淡边框/淡字，直接浮在壁纸上，
-   亮壁纸（尤其深色模式）下整排像消失。给控件加玻璃实底+近黑/近白字，
-   选中态（bg-white/bg-zinc-900）与琥珀激活态（bg-amber-500/15）保持原样。 */
+   亮壁纸（尤其深色模式）下整排像消失。给控件加玻璃实底+近黑/近白字。
+   注意：这里绝不能给每个小控件加 backdrop-filter——iOS Safari 首帧合成时，
+   带 blur 的元素能画出来，但同排无 blur 的兄弟元素（标题/摘要/选中态按钮/
+   分段容器边框）会整批不绘制，旋转/缩放触发重绘后才出现（v2.12.2 实测）。
+   玻璃底不透明度已达 0.84+，去掉 blur 视觉几乎无差。 */
+.ds-nq-head,
+.ds-nq-toolbar {
+  /* 独立合成层，避免与顶栏/表格的 backdrop-filter 互相吞绘制 */
+  transform: translateZ(0);
+}
 .ds-nq-head button:not(.bg-white):not(.bg-zinc-900):not(.bg-amber-500\/15),
 .ds-nq-head select,
 .ds-nq-head input,
@@ -371,8 +379,27 @@ html[data-glass-bg="off"] .ds-glass-bg::before {
   background-color: var(--glass-light-control);
   border-color: var(--glass-light-border);
   color: rgba(24, 24, 27, 0.92);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+}
+/* 分段选择器容器（时间窗/按运营商·按线路/表格·卡片）：实底+边框，
+   不再依赖 Tailwind 透明度底色浮在壁纸上 */
+.ds-nq-seg {
+  background-color: var(--glass-light-control);
+  border-color: var(--glass-light-border);
+}
+[data-color-mode="dark"] .ds-nq-seg {
+  background-color: var(--glass-dark-control);
+  border-color: var(--glass-dark-border);
+}
+/* 分段选中态（24 小时/按运营商/表格图标等）：显式实底，不靠 dark: 变体顺序 */
+.ds-nq-head button.bg-white,
+.ds-nq-toolbar button.bg-white {
+  background-color: #ffffff;
+  color: #09090b;
+}
+[data-color-mode="dark"] .ds-nq-head button.bg-white,
+[data-color-mode="dark"] .ds-nq-toolbar button.bg-white {
+  background-color: rgba(82, 82, 91, 0.95);
+  color: #fafafa;
 }
 [data-color-mode="dark"] .ds-nq-head button:not(.bg-white):not(.bg-zinc-900):not(.bg-amber-500\/15),
 [data-color-mode="dark"] .ds-nq-head select,

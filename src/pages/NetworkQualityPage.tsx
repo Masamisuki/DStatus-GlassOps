@@ -405,7 +405,7 @@ export function NetworkQualityPage() {
 
         {/* 右侧固定高度时间窗与晚高峰（零字重跳动） */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="inline-flex h-8 items-center rounded-lg border border-zinc-200/90 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/60 p-0.5 text-xs">
+          <div className="ds-nq-seg inline-flex h-8 items-center rounded-lg border p-0.5 text-xs">
             {NQ_RANGES.map((r) => {
               const denied = rangesVal.denied.find((d) => d.range === r);
               return (
@@ -591,7 +591,7 @@ export function NetworkQualityPage() {
             对比 ({compareSids.length}/6)
           </button>
 
-          <div className="inline-flex h-8 items-center rounded-lg border border-zinc-200/90 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/60 p-0.5 text-[11px]">
+          <div className="ds-nq-seg inline-flex h-8 items-center rounded-lg border p-0.5 text-[11px]">
             <button
               type="button"
               onClick={() => {
@@ -622,7 +622,7 @@ export function NetworkQualityPage() {
             </button>
           </div>
 
-          <div className="hidden sm:inline-flex h-8 items-center rounded-lg border border-zinc-200/90 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/60 p-0.5">
+          <div className="ds-nq-seg hidden sm:inline-flex h-8 items-center rounded-lg border p-0.5">
             <button
               type="button"
               onClick={() => ds.preferences.networkQuality.set({ ...pref, view: "table" })}
